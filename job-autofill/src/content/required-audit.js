@@ -16,6 +16,16 @@
   const SKIP_TYPES = new Set(["hidden", "submit", "button", "reset", "image"]);
   const LABEL_TIER = 200; // adapterBase's TIER.LABEL — human-visible label text, not ids or names
 
+  function rootOf(el) {
+    try { return el && typeof el.getRootNode === "function" ? el.getRootNode() : document; } catch (e) { return document; }
+  }
+
+  function allControls(root, selector) {
+    const B = JAF.adapterBase;
+    if (B && B.deepQueryAll) return B.deepQueryAll(root || document, selector);
+    return Array.from((root || document).querySelectorAll ? (root || document).querySelectorAll(selector) : []);
+  }
+
   // Human-visible label texts for a control (aria-label, <label for>, wrapping label, a radio
   // group's question). Falls back to a minimal version when the adapter base isn't loaded.
   function labelTexts(el) {
@@ -24,7 +34,8 @@
     const out = [];
     if (el.getAttribute && el.getAttribute("aria-label")) out.push(el.getAttribute("aria-label"));
     if (el.id) {
-      const l = document.querySelector('label[for="' + String(el.id).replace(/"/g, '\\"') + '"]');
+      const root = rootOf(el);
+      const l = root.querySelector && Array.from(root.querySelectorAll("label")).find((label) => label.getAttribute("for") === el.id);
       if (l) out.push(l.textContent);
     }
     const wrap = el.closest && el.closest("label");
@@ -57,9 +68,9 @@
   }
 
   function radioGroup(el) {
-    const doc = el.ownerDocument || document;
+    const root = rootOf(el);
     if (!el.name) return [el];
-    return Array.from(doc.querySelectorAll('input[type="radio"]')).filter((r) => r.name === el.name && r.form === el.form);
+    return allControls(root, 'input[type="radio"]').filter((r) => r.name === el.name && r.form === el.form);
   }
 
   /** Is this required control still empty? For a radio, whether its whole group has no pick. */
@@ -85,11 +96,47 @@
 
   // A Workday dropdown is a button that names itself required ("Country Select One Required") and shows "Select One" until picked.
   function emptyRequiredPrompts(doc) {
-    return Array.from(doc.querySelectorAll('button[aria-haspopup="listbox"][aria-label$="Required"]')).filter((b) => {
+    return allControls(doc, 'button[aria-haspopup="listbox"][aria-label$="Required"]').filter((b) => {
       if (!visible(b)) return false;
       const shown = String(b.textContent || "").replace(/\s+/g, " ").trim();
       return !shown || /^select one$/i.test(shown);
     });
+  }
+
+  // React-select/Greenhouse can keep more than one required native input inside
+  // one visual control (the searchable combobox plus a form-value input). They
+  // represent one answer, so the audit must report one gap, not one per input.
+  function duplicateControlKey(el) {
+    if (!el || !el.closest) return null;
+    try {
+      const control = el.closest('[class*="__control"],[data-automation-id="select"],[data-uxi-widget-type="select"]');
+      if (control && control.querySelector && control.querySelector('[role="combobox"]')) return control;
+      const labelledBy = el.getAttribute && el.getAttribute("aria-labelledby");
+      if (labelledBy) return "aria-labelledby:" + labelledBy;
+    } catch (e) {}
+    return null;
+  }
+
+  // Greenhouse's React-select required mirror is a validation sentinel, not a second
+  // user-facing field. It is required, untabbable, aria-hidden, and sits beside the
+  // visible combobox rather than inside its .select__control.
+  function isSyntheticRequiredMirror(el) {
+    const type = typeOf(el);
+    if (!el || (type && type !== "text") || !el.closest) return false;
+    if (el.getAttribute("aria-hidden") !== "true" || el.getAttribute("tabindex") !== "-1") return false;
+    if (!/requiredInput/i.test(String(el.className || ""))) return false;
+    const select = el.closest(".select,.select__container");
+    return !!(select && select.querySelector && select.querySelector('[role="combobox"]'));
+  }
+
+  function representative(a, b) {
+    const score = (el) => {
+      const labels = labelTexts(el);
+      const named = labels.length ? 1000 : 0;
+      const combo = el.getAttribute && el.getAttribute("role") === "combobox" ? 100 : 0;
+      return named + combo + Math.min(200, labels.join(" ").length);
+    };
+    return score(b) > score(a) ? b : a;
   }
 
   /** Required controls that are visible and still empty. A radio group counts once. */
@@ -97,22 +144,40 @@
     doc = doc || document;
     const out = emptyRequiredPrompts(doc);
     const groupsSeen = new Set();
-    for (const el of doc.querySelectorAll("input, select, textarea")) {
+    const controlEntries = [];
+    const controlGroups = new Map();
+    for (const el of allControls(doc, "input, select, textarea")) {
       const type = typeOf(el);
       if (SKIP_TYPES.has(type)) continue;
+      if (isSyntheticRequiredMirror(el)) continue;
 
       if (type === "radio") {
         const group = radioGroup(el);
-        const key = el.name ? el.name + "|" + (el.form ? Array.prototype.indexOf.call(doc.forms, el.form) : -1) : null;
-        if (key && groupsSeen.has(key)) continue;
-        if (key) groupsSeen.add(key);
+        const key = group[0] || el;
+        if (groupsSeen.has(key)) continue;
+        groupsSeen.add(key);
         if (!group.some(isRequired) || !group.some(visible)) continue;
         if (isStillEmpty(el)) out.push(el);
         continue;
       }
 
       if (!visible(el) || !isRequired(el)) continue;
-      if (isStillEmpty(el)) out.push(el);
+      const key = duplicateControlKey(el);
+      if (key) {
+        let entry = controlGroups.get(key);
+        if (!entry) {
+          entry = { controls: [], representative: el };
+          controlGroups.set(key, entry);
+          controlEntries.push(entry);
+        }
+        entry.controls.push(el);
+        entry.representative = representative(entry.representative, el);
+      } else if (isStillEmpty(el)) {
+        controlEntries.push({ controls: [el], representative: el });
+      }
+    }
+    for (const entry of controlEntries) {
+      if (entry.controls.every(isStillEmpty)) out.push(entry.representative);
     }
     return out;
   }
@@ -120,10 +185,12 @@
   /** What to call the field in the list the user sees: its label, without the asterisk. */
   function describe(el) {
     const clean = (t) => String(t || "").replace(/\(?\s*\*+\s*\)?\s*$/, "").replace(/\s+/g, " ").trim();
-    // For a radio group the user needs the QUESTION ("Are you authorised to work here?"), not the
-    // option whose label happens to come first ("Yes").
+    // For a radio/checkbox group the user needs the QUESTION ("Are you authorised to work here?"),
+    // not the option whose label happens to come first ("Yes").
     const B = JAF.adapterBase;
-    const question = typeOf(el) === "radio" && B && B.groupPrompt ? clean(B.groupPrompt(el)) : "";
+    const question = (typeOf(el) === "radio" || typeOf(el) === "checkbox") && B && B.groupPrompt
+      ? clean(B.groupPrompt(el))
+      : "";
     const fromLabel = question || labelTexts(el).map(clean).find(Boolean);
     const text = fromLabel || clean(el.getAttribute && el.getAttribute("placeholder")) || "A required field";
     return text.length > 60 ? text.slice(0, 59) + "…" : text;

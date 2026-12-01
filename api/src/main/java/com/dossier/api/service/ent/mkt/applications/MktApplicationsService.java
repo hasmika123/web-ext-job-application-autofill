@@ -243,7 +243,7 @@ public class MktApplicationsService {
     /** SUMMARY for a profile without a seat (nobody to ask, nothing to carry over: doc 60 section 0.8); a seat's effective scope otherwise. */
     private ShareScope consentOf(Long orgId, ConsultantProfile c) {
         if (c.getMemberId() == null) return ShareScope.SUMMARY;
-        ShareScope s = shares.scopeOf(orgId, c.getMemberId());
+        ShareScope s = shares.scopeForOrgWork(orgId, c.getMemberId());
         return s == null ? ShareScope.NONE : s;
     }
 

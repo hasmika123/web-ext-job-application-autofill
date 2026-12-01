@@ -76,7 +76,7 @@ public class LinkedInterviewMirrorWork {
         if (!flags.isEnabled(EnterpriseSettingKeys.FLAG_CONSULTANT_JOBS, orgId)) return 0;
         List<ConsultantProfile> mine = profiles.findByOrgIdAndMemberId(orgId, memberId);
         if (mine.size() != 1 || !"ACTIVE".equals(mine.get(0).getStatus()) || mine.get(0).getId() == null) return 0;
-        ShareScope consent = shares.scopeOf(orgId, memberId);
+        ShareScope consent = shares.scopeForOrgWork(orgId, memberId);
         if (consent != ShareScope.FULL) return 0;
 
         Instant now = clock.instant();

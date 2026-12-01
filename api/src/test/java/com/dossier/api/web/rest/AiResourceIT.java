@@ -316,7 +316,9 @@ class AiResourceIT {
         old.setTask("draft");
         old.setModel("gemini-2.5-flash-lite");
         old.setCostMicros(5_000_000L);
-        old.setCreatedAt(java.time.YearMonth.now(java.time.ZoneOffset.UTC).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().minusSeconds(1));
+        // Clearly in an earlier budget period. "One second before this calendar month" fell INSIDE the current Pro period on the 1st of a
+        // month (the period runs from the subscription dates, not the calendar), so the test failed every 1st.
+        old.setCreatedAt(java.time.Instant.now().minus(45, java.time.temporal.ChronoUnit.DAYS));
         aiCallRepository.save(old);
 
         mockMvc

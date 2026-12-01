@@ -317,7 +317,7 @@ public class MktPerformanceService {
     /** FULL for an org-managed profile (no seat, so nobody to ask); a seat's effective scope otherwise (the Applications page rule). */
     private ShareScope consentOf(Long orgId, ConsultantProfile c) {
         if (c.getMemberId() == null) return ShareScope.FULL;
-        ShareScope s = shares.scopeOf(orgId, c.getMemberId());
+        ShareScope s = shares.scopeForOrgWork(orgId, c.getMemberId());
         return s == null ? ShareScope.NONE : s;
     }
 

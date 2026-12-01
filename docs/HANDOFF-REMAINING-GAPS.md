@@ -224,6 +224,8 @@ Each card: **Now** (what exists) · **Build** · **Start here** (files to open f
 
 ### C6. Marketing Manager workspace — 8 pages (the API is built)
 
+> **Update 2026-11-30: built on develop2** (d739a491, 387ed437, afe6a803): all 8 pages on real data. Left: component tests beyond Home and Team, and an end-to-end approve-a-request journey. The card below is the original brief.
+
 ![The Marketing Manager's Approvals page today: "This page is on the way"](handoff-gaps/c6-manager-approvals-placeholder.jpg)
 
 *Today, signed in as `sarah@acme.com` on the mock: every Marketing Manager page shows "This page is on the way".*

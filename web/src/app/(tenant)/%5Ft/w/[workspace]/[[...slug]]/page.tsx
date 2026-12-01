@@ -4,6 +4,7 @@ import DashboardPage from "@/components/ent/dashboard/DashboardPage";
 import ReportsPage from "@/components/ent/reports/ReportsPage";
 import { accountsPageFor } from "@/components/ent/accounts-ws/registry";
 import { marketingPageFor, marketingRedirect } from "@/components/ent/marketer-ws/registry";
+import { mgmtPageFor } from "@/components/ent/mgmt-ws/registry";
 import { ComingSoon, NotYourRole } from "@/components/ent/shell/ShellStates";
 import { getTenantSession } from "@/lib/ent/tenant-session";
 import { catchAllPage } from "@/lib/ent/shell";
@@ -29,11 +30,12 @@ export async function generateMetadata({ params }: { params: Promise<{ workspace
   return { title: { absolute: page ? `${page} · ${org}` : org }, robots };
 }
 
-export default async function WorkspaceCatchAll({ params }: { params: Promise<{ workspace: string; slug?: string[] }> }) {
+export default async function WorkspaceCatchAll({ params, searchParams }: { params: Promise<{ workspace: string; slug?: string[] }>; searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const { workspace, slug } = await params;
   const session = await getTenantSession();
   if (session.kind !== "OK") return null; // the layout already showed the matching panel
   const { me } = session;
+  const initialSearch = workspace === "marketing-mgmt" && searchParams ? await searchParams : undefined;
   const hit = catchAllPage(me, workspace, slug ?? []);
   if (hit.kind === "page" && workspace === "admin" && (slug ?? []).length === 0 && can(me, "dashboard.view_org") && me.org.id) {
     const nav = me.workspaces.find((w) => w.key === "admin")?.nav ?? [];
@@ -66,6 +68,10 @@ export default async function WorkspaceCatchAll({ params }: { params: Promise<{ 
   if (hit.kind === "page" && workspace === "accounts") {
     // The Accounts workspace's real pages (Home, Contacts, Requirements); Submissions and Offers keep "on the way".
     const page = accountsPageFor(me, slug ?? []);
+    if (page) return page;
+  }
+  if (hit.kind === "page" && workspace === "marketing-mgmt") {
+    const page = mgmtPageFor(me, slug ?? [], initialSearch);
     if (page) return page;
   }
   if (hit.kind === "page") return <ComingSoon title={hit.title} />;

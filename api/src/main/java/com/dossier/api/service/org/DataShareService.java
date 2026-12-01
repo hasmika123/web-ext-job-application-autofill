@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +63,7 @@ public class DataShareService {
     private final UserRepository users;
     private final OrgAuditService audit;
     private final OrgShareConsent consent;
+    private final ApplicationEventPublisher publisher;
 
     public DataShareService(
         DataShareRepository shares,
@@ -70,7 +72,8 @@ public class DataShareService {
         OrganizationRepository orgs,
         UserRepository users,
         OrgAuditService audit,
-        OrgShareConsent consent
+        OrgShareConsent consent,
+        ApplicationEventPublisher publisher
     ) {
         this.shares = shares;
         this.events = events;
@@ -79,6 +82,7 @@ public class DataShareService {
         this.users = users;
         this.audit = audit;
         this.consent = consent;
+        this.publisher = publisher;
     }
 
     // ---- reads ---------------------------------------------------------------------------------------------------
@@ -97,6 +101,35 @@ public class DataShareService {
         if (seat.isEmpty() || seat.get().getStatus() != OrgMemberStatus.ACTIVE || !isLive(orgId)) return ShareScope.NONE;
         if (row.get().getScope() == ShareScope.FULL && !fullTargetStillValid(orgId, row.get().getFullToMemberId())) return ShareScope.SUMMARY;
         return row.get().getScope();
+    }
+
+    /**
+     * How much of seat {@code memberId} the organization's own assigned marketers may see (decisions O5/O6,
+     * {@code docs/enterprise-v2/19-separate-enterprise-accounts.md} section 10 and {@code 19b}). A seat on the organization's OWN
+     * account (an enterprise account, {@code user.org_id = orgId}) is the organization's to manage: no consultant consent, so
+     * {@code FULL}; the Org Admin's per-assignment choice (O6) narrows it later through {@code MarketerAccess}, not consent. Any other
+     * seat (a personal account in a legacy SHARED organization, O4-Q1) keeps its own choice: {@link #scopeOf}. A seat that is not
+     * ACTIVE, or an organization that is not live, is {@code NONE} either way.
+     */
+    @Transactional(readOnly = true)
+    public ShareScope scopeForOrgWork(Long orgId, Long memberId) {
+        if (orgId == null || memberId == null) return ShareScope.NONE;
+        Optional<OrgMember> seat = members.findByOrgIdAndId(orgId, memberId);
+        if (seat.isEmpty() || seat.get().getStatus() != OrgMemberStatus.ACTIVE || !isLive(orgId)) return ShareScope.NONE;
+        return ownedBy(orgId, seat.get()) ? ShareScope.FULL : scopeOf(orgId, memberId);
+    }
+
+    /** True when seat {@code memberId} is ACTIVE in a live organization and signs in with that organization's own (enterprise) account. */
+    @Transactional(readOnly = true)
+    public boolean isOrgsOwnAccount(Long orgId, Long memberId) {
+        if (orgId == null || memberId == null) return false;
+        Optional<OrgMember> seat = members.findByOrgIdAndId(orgId, memberId);
+        return seat.isPresent() && seat.get().getStatus() == OrgMemberStatus.ACTIVE && isLive(orgId) && ownedBy(orgId, seat.get());
+    }
+
+    private boolean ownedBy(Long orgId, OrgMember seat) {
+        Long userId = seat.getUserId();
+        return userId != null && users.findById(userId).map(User::getOrgId).filter(orgId::equals).isPresent();
     }
 
     /** The stored consent of a seat (not the effective scope), or empty when the member never chose. */
@@ -152,6 +185,7 @@ public class DataShareService {
         String fullToLogin = fullTo.flatMap(m -> loginOf(m.getUserId())).orElse(null);
         record(me.orgId(), me.login(), from, scope, fullToLogin, DataShareEvent.ACTOR_MEMBER, existing.isEmpty() ? DataShareEvent.REASON_JOIN : DataShareEvent.REASON_MEMBER_CHANGE, version, ctx);
         audit.record(me, OrgAuditService.SHARE_SCOPE_CHANGED, OrgAuditService.TARGET_MEMBER, me.login(), String.valueOf(me.memberId()), from + " -> " + scope);
+        if (scope.atLeast(ShareScope.SUMMARY) && scope.compareTo(from) > 0) publisher.publishEvent(new DataShareScopeChanged(me.orgId(), me.memberId(), me.userId(), from, scope));
         return view(row);
     }
 

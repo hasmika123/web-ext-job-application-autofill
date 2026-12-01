@@ -89,6 +89,7 @@ public class OrgResumeLinkService {
     @Autowired(required = false)
     private NotificationService notifications;
 
+
     public static final String AUDIT_STALE = "RESUME_STALE";
 
     @Autowired
@@ -162,6 +163,9 @@ public class OrgResumeLinkService {
         OrgMember actor = acting.flatMap(a -> seatOf(orgId, a.actorUserId())).orElse(null);
         // a marketer who is also this consultant is simply making their own resume
         boolean madeForThem = acting.isPresent() && actor != null && !actor.getId().equals(seat.get().getId());
+        // No consent check here: link() runs for a resume made inside the organization's own workspace request (the consultant's own act there),
+        // and for the replay of personal uploads, which OrgResumeLinkWork gates first (scopeForOrgWork FULL + share-with-org; decisions O5/O6).
+        // A check here refused in-workspace creation for personal-account seats and surfaced as a 500 ("was not linked").
 
         OrgResume row = new OrgResume();
         row.setOrgId(orgId);

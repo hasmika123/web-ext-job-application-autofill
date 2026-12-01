@@ -371,8 +371,8 @@ class OnboardingResourceIT {
 
         assertThat(f.path("finishedAt").asText()).isNotBlank();
         assertThat(f.at("/completeness/score").isNumber()).isTrue();
-        assertThat(f.at("/coverage/fields").asInt()).as("first, last, fullName, email + one job").isEqualTo(4 + 5);
-        assertThat(f.at("/coverage/groups/contact").asInt()).isEqualTo(4);
+        assertThat(f.at("/coverage/fields").asInt()).as("first, last, fullName, email, confirmEmail + one job").isEqualTo(5 + 5);
+        assertThat(f.at("/coverage/groups/contact").asInt()).as("confirmEmail counts once email is filled (AutofillCoverage)").isEqualTo(5);
         assertThat(f.at("/coverage/groups/work").asInt()).isEqualTo(5);
         assertThat(draftRepository.findByUserId(me().getId())).isEmpty();
 

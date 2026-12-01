@@ -180,7 +180,11 @@ class TalentSchemaIT {
         for (int k = 5; k >= 0; k--) {
             LocalDate from = first.minusMonths(k);
             LocalDate to = from.plusMonths(1).minusDays(1);
-            apps.add(applications.countByOrgIdAndAppliedOnBetween(acme, from, to));
+            // The SEEDED history only: since the pipeline linker replays consultants' own applications onto their marketer's board (develop2,
+            // e235d478), those projected rows ("Linked application") land in past months too and are not part of the seeded trend.
+            apps.add(jdbc.queryForObject(
+                "select count(*) from talent_application where org_id = ? and applied_on between ? and ? and (source_label is null or source_label <> 'Linked application')",
+                Long.class, acme, java.sql.Date.valueOf(from), java.sql.Date.valueOf(to)));
             places.add(placements.countByOrgIdAndStartDateBetween(acme, from, to));
             interviewsPerMonth.add(interviews.countByOrgIdAndScheduledAtBetween(acme, from.atStartOfDay().toInstant(ZoneOffset.UTC), to.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC)));
         }
