@@ -249,14 +249,20 @@ class BillingSchemaIT {
         assertThat(expectedOverdue).as("the onboarding invoice, plus the latest recurring one once its 14 days are up").isBetween(1L, 2L);
         assertThat(invoices.findOverdue(acme, today)).anyMatch(i -> i.getDescription().startsWith("Onboarding and training services"));
         assertThat(invoices.sumOutstanding(acme)).isPositive();
-        Instant from = today.minusYears(1).atStartOfDay().toInstant(ZoneOffset.UTC);
-        Instant to = Instant.now().plusSeconds(60);
+        // Anchored on the seeded months, not on "today minus a year": the seeder pays on fixed monthly dates, so a rolling window
+        // dropped one successful payment on some days of the month (11 of 13 = 84.6 % on 2026-12-01) and the rate check flapped.
+        Instant from = first.minusMonths(13).atStartOfDay().toInstant(ZoneOffset.UTC);
+        Instant to = first.plusMonths(1).atStartOfDay().toInstant(ZoneOffset.UTC); // the whole seeded current month, also on its 1st
         long attempts = payments.countAttemptsBetween(acme, from, to);
         long ok = payments.countByOrgIdAndStatusAndOccurredAtBetween(acme, "SUCCEEDED", from, to);
         assertThat(attempts).isGreaterThan(ok);
-        assertThat(ok * 100.0 / attempts).isGreaterThan(85.0);
+        // What the seeder guarantees, on any day of the month: exactly its failed attempts (the retried monthly payment and the overdue
+        // invoice's attempt) and every other payment succeeded. A success RATE moved with the day (11 of 13 = 84.6 % on the 1st).
+        assertThat(attempts - ok).as("the seeded failed attempts only").isBetween(1L, 2L);
+        assertThat(ok).as("the other seeded payments succeeded").isGreaterThanOrEqualTo(10L);
         assertThat(invoices.sumIssuedBetween(acme, first, today)).isPositive();
-        assertThat(payments.sumSucceededBetween(acme, first.atStartOfDay().toInstant(ZoneOffset.UTC), to)).isPositive();
+        // the last FULL month: on the 1st no payment of the new month has happened yet
+        assertThat(payments.sumSucceededBetween(acme, first.minusMonths(1).atStartOfDay().toInstant(ZoneOffset.UTC), first.atStartOfDay().toInstant(ZoneOffset.UTC))).isPositive();
         assertThat(invoices.findByOrgIdOrderByIssueDateDescIdDesc(acme, PageRequest.of(0, 10)).getContent()).hasSize(10);
     }
 

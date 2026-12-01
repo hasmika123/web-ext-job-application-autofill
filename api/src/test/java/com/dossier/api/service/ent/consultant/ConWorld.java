@@ -213,7 +213,7 @@ class ConWorld {
             Application a = apps.get(i.<Long>getArgument(0));
             return a != null && a.getUser().getId().equals(i.<Long>getArgument(1)) ? Optional.of(a) : Optional.empty();
         });
-        lenient().when(shares.scopeOf(eq(ORG), eq(MEMBER))).thenAnswer(i -> consent);
+        lenient().when(shares.scopeForOrgWork(eq(ORG), eq(MEMBER))).thenAnswer(i -> consent);
         lenient().when(projection.upsert(eq(ORG), anyLong(), anyLong(), anyLong(), any(), anyLong(), any())).thenReturn(900L);
     }
 }

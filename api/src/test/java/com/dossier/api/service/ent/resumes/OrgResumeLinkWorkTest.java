@@ -45,7 +45,7 @@ class OrgResumeLinkWorkTest {
     @Test
     void fullConsentReplaysOnlyLiveResumesThatAreSharedWithTheOrganization() {
         when(members.findByOrgIdAndId(ORG, MEMBER)).thenReturn(Optional.of(seat()));
-        when(shares.scopeOf(ORG, MEMBER)).thenReturn(ShareScope.FULL);
+        when(shares.scopeForOrgWork(ORG, MEMBER)).thenReturn(ShareScope.FULL);
         when(consultants.findByOrgIdAndMemberId(ORG, MEMBER)).thenReturn(Optional.of(consultant()));
         Resume shared = resume(RESUME, false, true);
         Resume archived = resume(56L, true, true);
@@ -65,7 +65,7 @@ class OrgResumeLinkWorkTest {
     @Test
     void summaryConsentDoesNotReadOrLinkPersonalResumes() {
         when(members.findByOrgIdAndId(ORG, MEMBER)).thenReturn(Optional.of(seat()));
-        when(shares.scopeOf(ORG, MEMBER)).thenReturn(ShareScope.SUMMARY);
+        when(shares.scopeForOrgWork(ORG, MEMBER)).thenReturn(ShareScope.SUMMARY);
 
         work.replay(ORG, MEMBER, USER);
 
@@ -77,7 +77,7 @@ class OrgResumeLinkWorkTest {
     void aNewResumeReplaysAcrossEveryActiveOrganizationSeatWithFullConsent() {
         when(members.findMine(USER)).thenReturn(List.of(seat()));
         when(members.findByOrgIdAndId(ORG, MEMBER)).thenReturn(Optional.of(seat()));
-        when(shares.scopeOf(ORG, MEMBER)).thenReturn(ShareScope.FULL);
+        when(shares.scopeForOrgWork(ORG, MEMBER)).thenReturn(ShareScope.FULL);
         when(consultants.findByOrgIdAndMemberId(ORG, MEMBER)).thenReturn(Optional.of(consultant()));
         when(resumes.findByUserId(USER)).thenReturn(List.of(resume(RESUME, false, true)));
 

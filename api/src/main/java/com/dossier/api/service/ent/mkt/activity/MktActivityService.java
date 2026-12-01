@@ -387,7 +387,7 @@ public class MktActivityService {
         for (ConsultantProfile c : consultants.findByOrgIdAndIdIn(orgId, consultantIds)) {
             if (c.getMemberId() == null) out.put(c.getId(), ShareScope.FULL); // an org-managed profile has nobody to ask
             else {
-                ShareScope s = shares.scopeOf(orgId, c.getMemberId());
+                ShareScope s = shares.scopeForOrgWork(orgId, c.getMemberId());
                 out.put(c.getId(), s == null ? ShareScope.NONE : s);
             }
         }

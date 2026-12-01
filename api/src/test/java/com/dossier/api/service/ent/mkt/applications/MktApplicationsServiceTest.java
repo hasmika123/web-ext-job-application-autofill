@@ -107,7 +107,7 @@ class MktApplicationsServiceTest {
         when(clients.findByOrgIdAndIdIn(eq(ORG), anyCollection())).thenAnswer(i -> ((java.util.Collection<?>) i.getArgument(1)).stream().map(id -> client((Long) id)).toList());
         when(members.findByOrgIdAndIdIn(eq(ORG), anyCollection())).thenAnswer(i -> ((java.util.Collection<?>) i.getArgument(1)).stream().map(id -> seat((Long) id)).toList());
         when(users.findAllById(any())).thenReturn(List.of());
-        when(shares.scopeOf(anyLong(), anyLong())).thenReturn(ShareScope.FULL);
+        when(shares.scopeForOrgWork(anyLong(), anyLong())).thenReturn(ShareScope.FULL);
     }
 
     // ---- fixtures ---------------------------------------------------------------------------------------------------------------
@@ -334,8 +334,8 @@ class MktApplicationsServiceTest {
         consultant(12, "Dana Summary", 500L);
         consultant(13, "Evan Private", 501L);
         assigned(10, 12, 13);
-        when(shares.scopeOf(ORG, 500L)).thenReturn(ShareScope.SUMMARY);
-        when(shares.scopeOf(ORG, 501L)).thenReturn(ShareScope.NONE);
+        when(shares.scopeForOrgWork(ORG, 500L)).thenReturn(ShareScope.SUMMARY);
+        when(shares.scopeForOrgWork(ORG, 501L)).thenReturn(ShareScope.NONE);
         TalentApplication full = app(10, 200, "SUBMITTED", null, 5);
         TalentApplication summary = app(12, 201, "INTERVIEWING", null, 6);
         summary.setNextAction("Secret next step");
@@ -531,7 +531,7 @@ class MktApplicationsServiceTest {
     void aWriteOnAConsultantWhoSharesOnlyASummaryIsA404() {
         consultant(12, "Dana Summary", 500L);
         assigned(12);
-        when(shares.scopeOf(ORG, 500L)).thenReturn(ShareScope.SUMMARY);
+        when(shares.scopeForOrgWork(ORG, 500L)).thenReturn(ShareScope.SUMMARY);
         TalentApplication a = app(12, 201, "SUBMITTED", null, 3);
         assertThatThrownBy(() -> service.addNote(marketer("followups.manage"), a.getId(), new NoteRequest("hi"))).isInstanceOf(OrgNotFoundException.class);
         assertThatThrownBy(() -> service.setNextAction(marketer("followups.manage"), a.getId(), new NextActionRequest("x", null))).isInstanceOf(OrgNotFoundException.class);
@@ -624,7 +624,7 @@ class MktApplicationsServiceTest {
         assertThat(row.role()).isNull();
         assertThat(row.client()).isNull();
         assertThat(row.nextAction()).isNull();
-        verify(shares, never()).scopeOf(anyLong(), org.mockito.ArgumentMatchers.isNull());
+        verify(shares, never()).scopeForOrgWork(anyLong(), org.mockito.ArgumentMatchers.isNull());
     }
 
     @Test
@@ -674,7 +674,7 @@ class MktApplicationsServiceTest {
     void aSeatThatSharesLessThanFullStillCannotBeWrittenOn() {
         consultant(12, "Dana Summary", 500L);
         assigned(12);
-        when(shares.scopeOf(ORG, 500L)).thenReturn(ShareScope.SUMMARY);
+        when(shares.scopeForOrgWork(ORG, 500L)).thenReturn(ShareScope.SUMMARY);
         TalentApplication a = app(12, 200, "SUBMITTED", null, 3);
         assertThatThrownBy(() -> service.recordStage(marketer("submissions.record"), a.getId(), new StageRequest("interviewing", null))).isInstanceOf(OrgNotFoundException.class);
     }

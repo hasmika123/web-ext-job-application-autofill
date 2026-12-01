@@ -96,7 +96,7 @@ class MktPerformanceServiceTest {
         when(goals.findByOrgIdAndOwnerMemberId(ORG, 7L)).thenReturn(List.of());
         when(matches.averageScoreByConsultant(eq(ORG), anyCollection())).thenReturn(List.of());
         when(matches.countSuggestedByConsultant(eq(ORG), anyCollection())).thenReturn(List.of());
-        when(shares.scopeOf(eq(ORG), anyLong())).thenReturn(ShareScope.FULL);
+        when(shares.scopeForOrgWork(eq(ORG), anyLong())).thenReturn(ShareScope.FULL);
     }
 
     // ---- builders ------------------------------------------------------------------------------------------------------------
@@ -208,7 +208,7 @@ class MktPerformanceServiceTest {
     void aConsultantWhoSharesNothingIsLeftOutOfEveryCount() {
         ConsultantProfile hidden = person(2, "Priya Sharma");
         hidden.setMemberId(55L);
-        when(shares.scopeOf(ORG, 55L)).thenReturn(ShareScope.NONE);
+        when(shares.scopeForOrgWork(ORG, 55L)).thenReturn(ShareScope.NONE);
         when(apps.findByOrgIdAndConsultantIdIn(eq(ORG), anyCollection())).thenReturn(List.of(app(1, 10, 3, "SUBMITTED", null), app(2, 10, 3, "OFFER", null)));
         when(consultants.findByOrgIdAndIdIn(eq(ORG), anyCollection())).thenReturn(List.of(person(1, "Alex Morgan"), hidden));
         View v = service.view(me, null);

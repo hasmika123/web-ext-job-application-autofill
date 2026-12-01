@@ -368,7 +368,7 @@ public class ConOpportunityService {
         }
         boolean flip = !"APPLIED".equals(from);
         if (flip) requireOpenJob(view, id); // recording that they applied to a posting that is gone is not an action on an open job
-        ShareScope consent = app == null ? null : shares.scopeOf(view.orgId(), view.memberId());
+        ShareScope consent = app == null ? null : shares.scopeForOrgWork(view.orgId(), view.memberId());
         if (!flip && consent != null && !consent.atLeast(ShareScope.SUMMARY)) return; // nothing to record: already applied, and no link is allowed
         Instant now = clock.instant();
         if (flip) {

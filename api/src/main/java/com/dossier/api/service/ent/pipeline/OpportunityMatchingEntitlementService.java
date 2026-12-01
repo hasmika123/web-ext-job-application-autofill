@@ -252,12 +252,14 @@ public class OpportunityMatchingEntitlementService {
     }
 
     private boolean fullConsentNamesActor(Long orgId, Long consultantMemberId, Long actorMemberId) {
+        if (dataShare.isOrgsOwnAccount(orgId, consultantMemberId)) return true; // O5: the organization's own account needs no consultant consent
         if (dataShare.scopeOf(orgId, consultantMemberId) != com.dossier.api.domain.enumeration.ShareScope.FULL) return false;
         return dataShare.viewOf(orgId, consultantMemberId).map(DataShareService.ShareView::fullToMemberId).filter(actorMemberId::equals).isPresent();
     }
 
     private boolean fullConsentNamesAnyAssignee(Long orgId, Long consultantMemberId, Collection<Long> assigneeMemberIds) {
         if (assigneeMemberIds == null || assigneeMemberIds.isEmpty()) return false;
+        if (dataShare.isOrgsOwnAccount(orgId, consultantMemberId)) return true; // O5: assigned marketers of the organization's own account
         if (dataShare.scopeOf(orgId, consultantMemberId) != com.dossier.api.domain.enumeration.ShareScope.FULL) return false;
         Long fullTo = dataShare.viewOf(orgId, consultantMemberId).map(DataShareService.ShareView::fullToMemberId).orElse(null);
         return fullTo != null && assigneeMemberIds.stream().anyMatch(fullTo::equals);

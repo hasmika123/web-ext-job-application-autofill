@@ -64,7 +64,7 @@ public class OrgResumeLinkWork {
         OrgMember seat = members.findByOrgIdAndId(orgId, memberId).orElse(null);
         if (seat == null || seat.getStatus() != OrgMemberStatus.ACTIVE || seat.getUserId() == null) return;
         if (expectedUserId != null && !expectedUserId.equals(seat.getUserId())) return;
-        if (shares.scopeOf(orgId, memberId) != ShareScope.FULL) return;
+        if (shares.scopeForOrgWork(orgId, memberId) != ShareScope.FULL) return;
 
         ConsultantProfile consultant = consultants.findByOrgIdAndMemberId(orgId, memberId).orElse(null);
         if (consultant == null || consultant.getId() == null || !"ACTIVE".equals(consultant.getStatus())) return;

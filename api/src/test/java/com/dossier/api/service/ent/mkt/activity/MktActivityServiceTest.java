@@ -129,7 +129,7 @@ class MktActivityServiceTest {
             return out;
         });
         when(users.findAllById(any())).thenReturn(List.of());
-        when(shares.scopeOf(anyLong(), anyLong())).thenReturn(ShareScope.FULL);
+        when(shares.scopeForOrgWork(anyLong(), anyLong())).thenReturn(ShareScope.FULL);
         when(consultants.findVisible(eq(ORG), anyBoolean(), anyCollection(), any())).thenReturn(List.of(consultant(11L), consultant(12L)));
         when(clients.findAllByName(eq(ORG), any())).thenReturn(List.of(client(100L), client(101L)));
         when(manual.save(any(MktActivity.class))).thenAnswer(inv -> {
@@ -385,8 +385,8 @@ class MktActivityServiceTest {
             for (Long id : ids) out.add(id == 11L ? seatSummary : id == 12L ? seatNone : consultant(id));
             return out;
         });
-        when(shares.scopeOf(ORG, 500L)).thenReturn(ShareScope.SUMMARY);
-        when(shares.scopeOf(ORG, 501L)).thenReturn(ShareScope.NONE);
+        when(shares.scopeForOrgWork(ORG, 500L)).thenReturn(ShareScope.SUMMARY);
+        when(shares.scopeForOrgWork(ORG, 501L)).thenReturn(ShareScope.NONE);
         stub(
             List.of(), List.of(), List.of(), List.of(), List.of(),
             rows(r(1L, "STAGE_CHANGE", "INTERVIEWING", null, 11L, 100L, "Java Developer", 7L, ago(5)), r(2L, "NOTE", null, "x", 11L, 100L, "Java Developer", 7L, ago(6)), r(3L, "STAGE_CHANGE", "OFFER", null, 12L, 100L, "Java Developer", 7L, ago(7))),

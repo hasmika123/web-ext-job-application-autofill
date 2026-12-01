@@ -60,7 +60,7 @@ class LinkedInterviewMirrorWorkTest {
         flags = mock(EnterpriseFeatureFlag.class);
         when(flags.isEnabled(EnterpriseSettingKeys.FLAG_CONSULTANT_JOBS, ORG)).thenReturn(true);
         shares = mock(DataShareService.class);
-        when(shares.scopeOf(ORG, MEMBER)).thenReturn(ShareScope.FULL);
+        when(shares.scopeForOrgWork(ORG, MEMBER)).thenReturn(ShareScope.FULL);
         projections = mock(ConProjectionRepository.class);
         TalentApplication row = new TalentApplication();
         ReflectionTestUtils.setField(row, "id", 40L);
@@ -115,11 +115,11 @@ class LinkedInterviewMirrorWorkTest {
 
     @Test
     void summaryAndNoneShareMirrorNothing() {
-        when(shares.scopeOf(ORG, MEMBER)).thenReturn(ShareScope.SUMMARY);
+        when(shares.scopeForOrgWork(ORG, MEMBER)).thenReturn(ShareScope.SUMMARY);
         assertThat(work.process(ORG, MEMBER, EVENT)).isZero();
-        when(shares.scopeOf(ORG, MEMBER)).thenReturn(ShareScope.NONE);
+        when(shares.scopeForOrgWork(ORG, MEMBER)).thenReturn(ShareScope.NONE);
         assertThat(work.process(ORG, MEMBER, EVENT)).isZero();
-        when(shares.scopeOf(ORG, MEMBER)).thenReturn(null);
+        when(shares.scopeForOrgWork(ORG, MEMBER)).thenReturn(null);
         assertThat(work.process(ORG, MEMBER, EVENT)).isZero();
         verify(interviews, never()).save(any(TalentInterview.class));
     }

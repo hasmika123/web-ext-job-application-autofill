@@ -117,7 +117,7 @@ public class PipelineApplicationLinkWork {
         ConsultantProfile profile = activeProfile(orgId, memberId);
         if (profile == null) return;
         Long consultantId = profile.getId();
-        ShareScope consent = shares.scopeOf(orgId, memberId);
+        ShareScope consent = shares.scopeForOrgWork(orgId, memberId);
         if (consent == null || !consent.atLeast(ShareScope.SUMMARY)) return; // NONE: no link, no projection, nothing the org can see
 
         List<MktPipelineApplicationLink> live = links.findByOrgIdAndPersonalApplicationIdAndUnlinkedAtIsNull(orgId, f.applicationId()).stream()

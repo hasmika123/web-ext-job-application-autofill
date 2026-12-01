@@ -34,6 +34,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
  */
 @Component
 public class PipelineApplicationLinker {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Qualifier("orgReplayExecutor")
+    private java.util.concurrent.Executor replayExecutor;
+
 
     private static final Logger LOG = LoggerFactory.getLogger(PipelineApplicationLinker.class);
 
@@ -85,11 +89,16 @@ public class PipelineApplicationLinker {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onConsultantProfileLinked(ConsultantProfileLinked event) {
         if (event == null || !event.valid()) return;
-        try {
-            replayForMember(event.orgId(), event.memberId(), null);
-        } catch (RuntimeException e) {
-            LOG.warn("Replaying applications for linked consultant seat {} in organization {} failed: {}", event.memberId(), event.orgId(), e.toString());
-        }
+        Runnable replay = com.dossier.api.service.ent.TenantScoped.wrap(event.orgId(), () -> {
+            try {
+                replayForMember(event.orgId(), event.memberId(), null);
+            } catch (RuntimeException e) {
+                LOG.warn("Replaying applications for linked consultant seat {} in organization {} failed: {}", event.memberId(), event.orgId(), e.toString());
+            }
+        });
+        // after the committing request has released its connection (OrgReplayExecutorConfiguration); inline only without that executor
+        if (replayExecutor != null) replayExecutor.execute(replay);
+        else replay.run();
     }
 
     private void replayForMember(Long orgId, Long memberId, Long expectedUserId) {

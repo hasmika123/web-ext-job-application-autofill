@@ -916,7 +916,9 @@ public class OpsDemoSeeder {
                     if (x < 0.88) paidInvoice(d, 3);
                     else {
                         d.invoiceKind = "ISSUED";
-                        d.issuedOn = capDate(d.monthEnd.plusDays(between(1, 3)));
+                        // issued on the month's last day, so 30 days later it is already past due on any day of the month after next
+                        // (issued 1-3 days after month end, it was not yet OVERDUE on the 1st-3rd and the demo lacked that status)
+                        d.issuedOn = capDate(d.monthEnd);
                     }
                 }
                 default -> paidInvoice(d, 3);
