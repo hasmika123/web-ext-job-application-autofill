@@ -9,6 +9,7 @@
     "prebuild": "node scripts/sync-parser-core.mjs && node ../scripts/prepare-ocr-assets.mjs web",
     "dev": "next dev",
     "dev:demo": "node scripts/dev-demo.mjs",
+    "test:extension-account-state": "node scripts/extension-account-state-check.mjs",
     "mock-api": "node scripts/mock-api.mjs",
     "build": "next build",
     "start": "next start",
