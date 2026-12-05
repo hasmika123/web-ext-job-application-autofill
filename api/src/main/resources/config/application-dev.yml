@@ -98,7 +98,8 @@ jhipster:
         token-validity-in-seconds: 900
         token-validity-in-seconds-for-remember-me: 7776000
   mail: # specific JHipster mail property, for standard properties see MailProperties
-    base-url: http://127.0.0.1:8080
+    # Browser-facing links (including extension connect links) belong to the web app, not the API.
+    base-url: ${MAIL_BASE_URL:http://localhost:3000}
   logging:
     use-json-format: false # By default, logs are not in Json format
     logstash: # Forward logs to logstash over a socket, used by LoggingConfiguration
