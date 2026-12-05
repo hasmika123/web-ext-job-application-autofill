@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, Dialog, LinkIcon } from "@kiwiply/ui";
+import Link from "next/link";
+import { Button, Dialog, LinkIcon, buttonVariants, cn } from "@kiwiply/ui";
 import { EXT_STORE_URL } from "@/lib/extension-signal";
 
 /**
@@ -41,6 +42,12 @@ export default function ConnectExtensionDialog({ open, onClose }: { open: boolea
         </li>
         <li>Already installed? Press Connect: it opens a page that signs the extension in as this account.</li>
       </ol>
+      <p className="mt-5 border-t border-line pt-4 text-[13.5px] leading-snug text-ink-soft">
+        New to the extension?{" "}
+        <Link href="/getting-started" data-getting-started-link className={cn(buttonVariants("ghost", "sm"), "mt-2 w-full sm:w-auto")}>
+          Open the setup guide
+        </Link>
+      </p>
     </Dialog>
   );
 }

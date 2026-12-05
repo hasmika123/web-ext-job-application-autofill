@@ -15,6 +15,7 @@ describe("Connect extension (D6): a friendly install-first state, never a red er
     const link = document.querySelector<HTMLAnchorElement>("[data-install-extension]")!;
     expect(link.href).toMatch(/^https:\/\//);
     expect(link.rel).toContain("noopener");
+    expect(screen.getByRole("link", { name: "Open the setup guide" }).getAttribute("href")).toBe("/getting-started");
     expect(document.body.textContent).not.toMatch(/kiwiply/i);
   });
 
