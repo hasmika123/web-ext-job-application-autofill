@@ -1,8 +1,11 @@
 package com.dossier.api.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Unit tests for resume-parse gating and plumbing: disabled / kill switch / consent / used up /
@@ -111,12 +115,29 @@ class AiResumeParseServiceTest {
     }
 
     @Test
-    void filePathIsPassedThrough() {
+    void sensitiveTextIsRedactedBeforeTheProviderSeesIt() {
         when(provider.parseResume(any(), any(), any(), any())).thenReturn(parsed(PARSED));
 
-        AiResumeParseService.Result r = service.parse(null, "aGVsbG8=", "application/pdf", true);
-        assertThat(r.status()).isEqualTo(AiResumeParseService.Status.OK);
-        verify(provider).parseResume(MODEL, null, "aGVsbG8=", "application/pdf");
+        service.parse("Engineer\nSSN: 123-45-6789\nDOB: 04/05/1990", null, null, true);
+
+        verify(provider).parseResume(eq(MODEL), argThat(text -> text != null && !text.contains("123-45-6789") && !text.contains("04/05/1990")), eq(null), eq(null));
+    }
+
+    @Test
+    void anUninspectablePdfIsRejectedBeforeTheProvider() {
+        assertThatThrownBy(() -> service.parse(null, "aGVsbG8=", "application/pdf", true))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("extracted");
+        verify(provider, never()).parseResume(any(), any(), any(), any());
+    }
+
+    @Test
+    void sensitiveProviderOutputIsRedactedBeforeItReturnsToTheCaller() {
+        when(provider.parseResume(any(), any(), any(), any())).thenReturn(parsed("{\"summary\":\"SSN 123-45-6789\"}"));
+
+        AiResumeParseService.Result r = service.parse("resume text", null, null, true);
+
+        assertThat(r.parsed().toString()).doesNotContain("123-45-6789");
     }
 
     @Test

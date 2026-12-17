@@ -273,15 +273,11 @@ class AiRouterTest {
     }
 
     @Test
-    void aProviderThatCannotReadAFileFallsBackForParse() {
-        fake.put("ai.route.parse.provider", "openai_compat");
-        other.fileFailure = new AiProviderException("text only", AiErrorKind.UNSUPPORTED_INPUT);
-        fallbackTo("parse", "gemini", null);
-        AiResult r = router.parseResume("m", null, "BASE64", "application/pdf");
-        assertThat(r.provider()).isEqualTo("gemini");
-        assertThat(gemini.calls.get(0).file()).isTrue();
-        // The text path stays on the primary.
-        assertThat(router.parseResume("m", "resume text", null, null).provider()).isEqualTo("openai_compat");
+    void anOriginalFileIsRejectedBeforeAnyAdapterSeesIt() {
+        assertThatThrownBy(() -> router.parseResume("m", null, "BASE64", "application/pdf"))
+            .isInstanceOfSatisfying(AiProviderException.class, e -> assertThat(e.kind()).isEqualTo(AiErrorKind.UNSUPPORTED_INPUT));
+        assertThat(gemini.calls).isEmpty();
+        assertThat(other.calls).isEmpty();
     }
 
     // ---- scrubbing ----------------------------------------------------------

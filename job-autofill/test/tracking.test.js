@@ -294,7 +294,7 @@ function mockFetch(handler) {
   ok("jobFit caps the job description", fetchJobFit.calls[0].body.jobDescription.length === 20000 && fetchJobFit.calls[0].headers.Authorization === "Bearer A");
   ok("jobFit returns the report", jf && jf.fit && jf.fit.missing[0] === "Terraform");
 
-  /* ---- aiParseResume — POSTs /api/ai/parse-resume (text or file mode) ---- */
+  /* ---- aiParseResume — POSTs scrubbed extracted text only ---- */
   const fetchParse = mockFetch(() => ({ status: 200, json: { parsed: { summary: "s", skills: ["Java"] }, used: 2, quota: 50 } }));
   const pParse = T.createKiwiplyProvider({ baseUrl: "https://api.test", fetch: fetchParse, tokenStore: T.memoryTokenStore({ access: "A" }) });
   const pr = await pParse.aiParseResume({ text: "Jane Doe resume text", consent: true });
@@ -302,9 +302,9 @@ function mockFetch(handler) {
     fetchParse.calls[0].method === "POST" && fetchParse.calls[0].path === "/api/ai/parse-resume" &&
     fetchParse.calls[0].body.text === "Jane Doe resume text" && fetchParse.calls[0].body.consent === true && !("fileBase64" in fetchParse.calls[0].body));
   ok("aiParseResume returns the server result", pr.parsed && pr.parsed.skills[0] === "Java" && pr.used === 2);
-  await pParse.aiParseResume({ fileBase64: "aGVsbG8=", consent: true });
-  ok("aiParseResume file mode sends base64 + pdf mime, no text",
-    fetchParse.calls[1].body.fileBase64 === "aGVsbG8=" && fetchParse.calls[1].body.fileMimeType === "application/pdf" && !("text" in fetchParse.calls[1].body));
+  let fileRejected = false;
+  try { await pParse.aiParseResume({ fileBase64: "aGVsbG8=", consent: true }); } catch { fileRejected = true; }
+  ok("aiParseResume rejects original file mode before a network call", fileRejected && fetchParse.calls.length === 1);
 
   /* ---- submitBugReport (Phase 9.A5) — POSTs /api/bug-reports, source=extension, attaches token ---- */
   const fetchBug = mockFetch(() => ({ status: 202, json: { ok: true } }));
