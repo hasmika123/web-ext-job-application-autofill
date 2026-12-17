@@ -181,29 +181,21 @@ export function makeServices(handoff: Handoff): ResumeUploadServices {
       }
       // save: create the library resume (reviewed = CONFIRMED), upload the file, refresh mirror.
       // The create is the one call here that can be refused for a reason the user can act on —
-      // the Free 3-resume cap (Phase 12.4) — so it gets its own catch and an upgrade link.
+      // the server-side resume cap — so it gets its own catch and the UI can distinguish
+      // personal-plan upgrades from organization-admin actions.
       let saved;
       try {
         saved = await provider.createResume({ label: input.label, parsedJson: input.parsedJson, status: "CONFIRMED" });
       } catch (e) {
-        const capped = e as { code?: string; message?: string };
+        const capped = e as {
+          code?: string;
+          message?: string;
+          body?: { plan?: string };
+          upgrade?: { path?: string; planName?: string; planKey?: string } | null;
+        };
         if (capped && (capped.code === "RESUME_LIMIT" || capped.code === "PRO_REQUIRED")) {
-          // 15.5: Pro is capped too (25). Someone already on Pro gets the message, not an upgrade link.
-          const body = (capped as { body?: { plan?: string } }).body;
-          if (body && body.plan === "PRO") {
-            return { ok: false, error: capped.message || "Pro accounts keep up to 25 resumes — archive one to add another." };
-          }
-          return {
-            ok: false,
-            error: capped.message || "Free accounts keep up to 3 resumes — archive one, or upgrade to Pro.",
-            cta: ((): { href: string; label: string } => {
-              // K7.6: the server says which plan unlocks more room; fall back to the pricing page.
-              const up = (capped as { upgrade?: { path?: string; planName?: string; planKey?: string } | null }).upgrade;
-              return up && typeof up.path === "string" && up.path.startsWith("/")
-                ? { href: WEB_ORIGIN + up.path, label: "See " + (up.planName || up.planKey || "Pro") }
-                : { href: WEB_ORIGIN + "/pricing", label: "See Pro" };
-            })(),
-          };
+          const accountKind = settings.account && typeof settings.account === "object" ? (settings.account as { kind?: string }).kind : undefined;
+          return JAF.resumeCap.failure(capped, accountKind, WEB_ORIGIN);
         }
         throw e;
       }

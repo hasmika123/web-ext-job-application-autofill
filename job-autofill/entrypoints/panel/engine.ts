@@ -7,6 +7,7 @@
 import "../../src/lib/storage.js";
 import "../../src/lib/schema.js";
 import "../../src/lib/tracking.js";
+import "../../src/lib/resume-cap.js";
 import "../../src/lib/sync.js";
 import "../../src/lib/app-tracking.js";
 import "../../src/lib/workspace.js"; // org workspaces: marketer trim/save + consultant matching (WP5)
