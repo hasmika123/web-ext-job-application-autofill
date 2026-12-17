@@ -64,7 +64,7 @@ public class ResumeResource {
      */
     @PostMapping("")
     public ResponseEntity<ResumeDTO> createResume(@Valid @RequestBody ResumeDTO resumeDTO) throws URISyntaxException {
-        LOG.debug("REST request to save Resume : {}", resumeDTO);
+        LOG.debug("REST request to save Resume");
         if (resumeDTO.getId() != null) {
             throw new BadRequestAlertException("A new resume cannot already have an ID", ENTITY_NAME, "idexists");
         }
@@ -89,7 +89,7 @@ public class ResumeResource {
         @PathVariable(value = "id", required = false) final Long id,
         @Valid @RequestBody ResumeDTO resumeDTO
     ) throws URISyntaxException {
-        LOG.debug("REST request to update Resume : {}, {}", id, resumeDTO);
+        LOG.debug("REST request to update Resume {}", id);
         if (resumeDTO.getId() == null) {
             throw new BadRequestAlertException("Invalid id", ENTITY_NAME, "idnull");
         }
@@ -123,7 +123,7 @@ public class ResumeResource {
         @PathVariable(value = "id", required = false) final Long id,
         @NotNull @RequestBody ResumeDTO resumeDTO
     ) throws URISyntaxException {
-        LOG.debug("REST request to partial update Resume partially : {}, {}", id, resumeDTO);
+        LOG.debug("REST request to partially update Resume {}", id);
         if (resumeDTO.getId() == null) {
             throw new BadRequestAlertException("Invalid id", ENTITY_NAME, "idnull");
         }

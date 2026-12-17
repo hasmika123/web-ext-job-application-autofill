@@ -4,11 +4,10 @@ import { demoReadOnly } from "@/lib/demo-server";
 
 /**
  * POST /api/ai/parse-resume — thin authenticated proxy to the Spring endpoint (the
- * browser never calls Spring directly; the JWT stays in httpOnly cookies). Body is
- * passed through: { text?, fileBase64?, fileMimeType?, consent } → Spring validates
- * and meters (one parse = one AI credit).
+ * browser never calls Spring directly; the JWT stays in httpOnly cookies). The body
+ * must contain extracted text only; original file bytes cannot be scrubbed safely.
  */
-const MAX_BODY_BYTES = 8 * 1024 * 1024; // base64 PDF cap (~5MB file) + text headroom
+const MAX_BODY_BYTES = 1 * 1024 * 1024;
 
 export async function POST(request: Request) {
   const token = await getAccessToken();
@@ -23,7 +22,15 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid request." }, { status: 400 });
   }
   if (raw.length > MAX_BODY_BYTES) {
-    return Response.json({ error: "That file is too large (max ~5MB)." }, { status: 413 });
+    return Response.json({ error: "Resume text is too long." }, { status: 413 });
+  }
+  try {
+    const body = JSON.parse(raw) as { fileBase64?: unknown };
+    if (typeof body.fileBase64 === "string" && body.fileBase64.trim()) {
+      return Response.json({ error: "Send extracted resume text instead of the original file." }, { status: 422 });
+    }
+  } catch {
+    return Response.json({ error: "Invalid request." }, { status: 400 });
   }
 
   let res: Response;

@@ -77,6 +77,27 @@
     return JAF.parserCore.parseBio(text);
   }
 
+  // The panel engine installs this from the shared @kiwiply/ui sensitive-patterns
+  // implementation before this classic script loads. AI parsing fails closed when
+  // the bridge is unavailable; local parsing can still run in isolated unit tests.
+  function redactText(text, required) {
+    const redact = JAF.sensitive && JAF.sensitive.redact;
+    if (typeof redact !== "function") {
+      if (required) throw new Error("Privacy scrubber unavailable.");
+      return String(text == null ? "" : text);
+    }
+    return redact(String(text == null ? "" : text));
+  }
+
+  function scrubStructured(value) {
+    if (typeof value === "string") return redactText(value, true);
+    if (Array.isArray(value)) return value.map(scrubStructured);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, scrubStructured(item)]));
+    }
+    return value;
+  }
+
   // --- LLM structuring (optional) ------------------------------------------
   async function llmStructure(text, apiKey) {
     const system =
@@ -107,8 +128,7 @@
       }),
     });
     if (!res.ok) {
-      const t = await res.text().catch(() => "");
-      throw new Error("API error " + res.status + ": " + t.slice(0, 200));
+      throw new Error("AI parser returned HTTP " + res.status);
     }
     const data = await res.json();
     const raw = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("").trim();
@@ -125,26 +145,16 @@
   }
 
   // --- Server-side structuring (Dossier AI, opt-in) -------------------------
-  // Same opt-in + consent as answer drafting (Options → Settings). Sends cleaned
-  // extracted text — or the original PDF when extraction looks garbled (scanned /
-  // shredded multi-column layouts) — to POST /api/ai/parse-resume on the server's
-  // key. Throws on anything short of a successful parse so parse() can fall back.
-  async function serverStructure(text, file, settings) {
+  // Same opt-in + consent as answer drafting (Options → Settings). Sends only
+  // scrubbed extracted text to POST /api/ai/parse-resume on the server's key.
+  // An unreadable file cannot be inspected safely, so it fails closed and parse()
+  // falls back to the local result without sending the original bytes.
+  async function serverStructure(text, settings) {
     const provider = JAF.sync.providerFromSettings(settings, JAF.tracking.chromeTokenStore());
     if (!(await provider.isAuthenticated())) throw new Error("not connected");
     const core = JAF.parserCore;
-    const name = ((file && file.name) || "").toLowerCase();
-    const isPdf = name.endsWith(".pdf") || (file && file.type === "application/pdf");
-    let r;
-    if (isPdf && core.looksGarbled(text)) {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-      r = await provider.aiParseResume({ fileBase64: btoa(bin), fileMimeType: "application/pdf", consent: true });
-    } else {
-      r = await provider.aiParseResume({ text: core.cleanForLlm(text), consent: true });
-    }
+    if (core.looksGarbled(text)) throw new Error("AI parsing requires readable extracted text.");
+    const r = await provider.aiParseResume({ text: core.cleanForLlm(text), consent: true });
     if (!r || !r.parsed) {
       if (r && r.quotaExceeded) {
         // 13.1b: a Pro budget comes back as a percentage + reset date; a Free parse count as used/quota.
@@ -156,31 +166,38 @@
       throw new Error("AI parsing unavailable");
     }
     const p = r.parsed;
-    return {
+    return scrubStructured({
       summary: p.summary || "",
       skills: Array.isArray(p.skills) ? p.skills : [],
       experience: Array.isArray(p.experience) ? p.experience : [],
       education: Array.isArray(p.education) ? p.education : [],
       languages: Array.isArray(p.languages) ? p.languages : [],
       projects: Array.isArray(p.projects) ? p.projects : [],
-    };
+    });
   }
 
   async function parse(file, settings) {
-    const text = await extractText(file);
+    const rawText = await extractText(file);
+    const aiRequested = Boolean(
+      settings &&
+      ((settings.llmEnabled && settings.apiKey) ||
+        (settings.serverAiEnabled && settings.serverAiConsent && settings.apiBaseUrl && JAF.sync && JAF.tracking)),
+    );
+    const text = redactText(rawText, aiRequested);
     let structured;
     if (settings && settings.llmEnabled && settings.apiKey) {
       // 1. Bring-your-own key → direct LLM call (explicit user choice; takes priority).
       try { structured = await llmStructure(text, settings.apiKey); }
-      catch (e) { structured = heuristicStructure(text); structured.__warning = "LLM parse failed (" + e.message + "); used heuristic instead."; }
+      catch { structured = heuristicStructure(text); structured.__warning = "LLM parse failed; used local parsing instead."; }
     } else if (settings && settings.serverAiEnabled && settings.serverAiConsent && settings.apiBaseUrl && JAF.sync && JAF.tracking) {
       // 2. Dossier server-side AI (opt-in + consent + connected) — heuristic on failure.
-      try { structured = await serverStructure(text, file, settings); }
-      catch (e) { structured = heuristicStructure(text); structured.__warning = "AI parse failed (" + e.message + "); used heuristic instead."; }
+      try { structured = await serverStructure(text, settings); }
+      catch { structured = heuristicStructure(text); structured.__warning = "AI parse failed; used local parsing instead."; }
     } else {
       // 3. Fully local heuristic parse.
       structured = heuristicStructure(text);
     }
+    if (JAF.sensitive && typeof JAF.sensitive.redact === "function") structured = scrubStructured(structured);
     structured.__rawText = text;
     return structured;
   }

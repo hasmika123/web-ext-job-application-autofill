@@ -94,9 +94,9 @@ public interface AiProvider {
 
     /**
      * Parse a resume into the canonical structured-resume JSON, on {@code model} (blank = default).
-     * Exactly one of
-     * {@code text} (extracted resume text) or {@code fileBase64}+{@code fileMimeType}
-     * (the original file, e.g. a PDF whose text extraction failed) is provided.
+     * Production routing supplies extracted resume text. Original file arguments are retained
+     * in the adapter contract for compatibility, but the {@link AiRouter} rejects them before
+     * any provider can see the bytes because they cannot be scrubbed safely.
      *
      * @return the result, whose text is the structured resume as a JSON string (never blank)
      * @throws AiProviderException on any provider/transport failure or unusable output

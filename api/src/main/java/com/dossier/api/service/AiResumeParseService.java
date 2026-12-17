@@ -5,6 +5,8 @@ import com.dossier.api.service.ai.AiProvider;
 import com.dossier.api.service.ai.AiProviderException;
 import com.dossier.api.service.ai.AiResult;
 import com.dossier.api.service.ai.AiTask;
+import com.dossier.api.service.privacy.SensitiveContent;
+import com.dossier.api.service.privacy.SensitivePatterns;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
@@ -61,6 +63,11 @@ public class AiResumeParseService {
     }
 
     public Result parse(String text, String fileBase64, String fileMimeType, boolean consent) {
+        // An original PDF/image cannot be inspected by this service, so it must never cross the
+        // server-AI boundary. Browser OCR/text extraction is the privacy boundary instead.
+        if (fileBase64 != null && !fileBase64.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Send extracted resume text instead of the original file.");
+        }
         if (!enabled || !provider.isConfigured()) {
             return new Result(Status.DISABLED, null, 0, 0, null);
         }
@@ -82,14 +89,16 @@ public class AiResumeParseService {
         AiResult result;
         JsonNode parsed;
         try {
-            result = provider.parseResume(d.model(), text, fileBase64, fileMimeType);
+            String safeText = text == null ? null : SensitivePatterns.redact(text);
+            result = provider.parseResume(d.model(), safeText, null, null);
             parsed = om.readTree(result.text());
+            SensitiveContent.redact(parsed);
         } catch (AiProviderException e) {
             // Provider/transport failure — nothing is charged; report a generic error.
-            LOG.warn("AI resume parse failed for user: {}", e.getMessage());
+            LOG.warn("AI resume parse failed");
             return new Result(Status.ERROR, null, d.used(), d.limit(), d.resetsAt());
         } catch (Exception e) {
-            LOG.warn("AI resume parse returned unusable JSON: {}", e.getMessage());
+            LOG.warn("AI resume parse returned unusable JSON");
             return new Result(Status.ERROR, null, d.used(), d.limit(), d.resetsAt());
         }
 

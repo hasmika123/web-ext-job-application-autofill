@@ -658,7 +658,7 @@ public class ResumeAiService {
                 json = readJson(result.text());
             }
         } catch (AiProviderException e) {
-            LOG.warn("Resume AI {} failed: {}", task.wire(), e.getMessage());
+            LOG.warn("Resume AI {} failed", task.wire());
             return early(ProposalResult.refusal(ProposalResult.ERROR, usage));
         }
         UsageView after = usage(budget.decide(login, task));

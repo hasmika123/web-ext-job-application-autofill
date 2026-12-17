@@ -37,9 +37,6 @@ public class AiResource {
 
     /** Extracted resume text cap (chars) — a resume is 1-3 pages; 60k is generous. */
     private static final int MAX_TEXT_CHARS = 60_000;
-    /** Base64 file cap (chars) ≈ 5MB of PDF — matches the upload path's file cap ballpark. */
-    private static final int MAX_FILE_BASE64_CHARS = 7_000_000;
-
     private final AiDraftService aiDraftService;
     private final AiResumeParseService aiResumeParseService;
     private final AiBudgetService aiBudgetService;
@@ -125,8 +122,8 @@ public class AiResource {
     }
 
     /**
-     * {@code POST /api/ai/parse-resume} : parse a resume (extracted text, or the
-     * original PDF when extraction fails) into the canonical structured-resume JSON
+     * {@code POST /api/ai/parse-resume} : parse extracted resume text into the
+     * canonical structured-resume JSON
      * via the configured AI provider. Same gating as {@code /draft}: enabled, consent,
      * monthly quota (one parse = one credit). Returns one of {@code {parsed,used,quota}},
      * {@code {disabled:true}}, {@code {consentRequired:true}}, {@code {quotaExceeded:true,...}},
@@ -145,22 +142,16 @@ public class AiResource {
         boolean hasText = vm.getText() != null && !vm.getText().isBlank();
         boolean hasFile = vm.getFileBase64() != null && !vm.getFileBase64().isBlank();
         if (hasText == hasFile) { // neither, or both
-            return ResponseEntity.badRequest().body(Map.of("error", "Provide either text or fileBase64 (not both)."));
+            return ResponseEntity.badRequest().body(Map.of("error", "Provide extracted resume text only."));
         }
         if (hasText && vm.getText().length() > MAX_TEXT_CHARS) {
             return ResponseEntity.badRequest().body(Map.of("error", "Resume text is too long."));
         }
         if (hasFile) {
-            if (vm.getFileBase64().length() > MAX_FILE_BASE64_CHARS) {
-                return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("error", "That file is too large (max ~5MB)."));
-            }
-            String mime = vm.getFileMimeType() == null ? "" : vm.getFileMimeType().trim().toLowerCase();
-            if (!"application/pdf".equals(mime)) {
-                return ResponseEntity.badRequest().body(Map.of("error", "Only PDF files can be parsed directly — send extracted text for other formats."));
-            }
+            return ResponseEntity.unprocessableEntity().body(Map.of("error", "Send extracted resume text instead of the original file."));
         }
 
-        AiResumeParseService.Result r = aiResumeParseService.parse(vm.getText(), vm.getFileBase64(), vm.getFileMimeType(), vm.isConsent());
+        AiResumeParseService.Result r = aiResumeParseService.parse(vm.getText(), null, null, vm.isConsent());
         Map<String, Object> body = new HashMap<>();
         switch (r.status()) {
             case OK -> {

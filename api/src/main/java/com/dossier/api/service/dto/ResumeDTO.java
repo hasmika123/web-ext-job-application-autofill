@@ -330,8 +330,6 @@ public class ResumeDTO implements Serializable {
         return "ResumeDTO{" +
             "id=" + getId() +
             ", label='" + getLabel() + "'" +
-            ", r2ObjectKey='" + getr2ObjectKey() + "'" +
-            ", parsedJson='" + getParsedJson() + "'" +
             ", status='" + getStatus() + "'" +
             ", createdAt='" + getCreatedAt() + "'" +
             ", archived='" + getArchived() + "'" +

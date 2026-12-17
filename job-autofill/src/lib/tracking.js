@@ -741,13 +741,12 @@
 
       // ---- server-side AI resume parsing ----------------------------------
       // Same gating/metering as aiDraft (one parse = one AI credit). Send extracted
-      // text OR the original PDF (base64) — the server rejects both/neither. Returns:
+      // text only: an original file cannot be scrubbed safely before the provider call.
+      // Returns:
       // { parsed, used, quota } | { disabled } | { consentRequired } | { quotaExceeded }.
-      async aiParseResume({ text, fileBase64, fileMimeType, consent } = {}) {
-        const body = fileBase64
-          ? { fileBase64, fileMimeType: fileMimeType || "application/pdf", consent: consent !== false }
-          : { text: text || "", consent: consent !== false };
-        return request("POST", "/api/ai/parse-resume", { body });
+      async aiParseResume({ text, fileBase64, consent } = {}) {
+        if (fileBase64) throw new Error("Send extracted resume text instead of the original file.");
+        return request("POST", "/api/ai/parse-resume", { body: { text: text || "", consent: consent !== false } });
       },
 
       // ---- bug report (Phase 9.A5) ----------------------------------------

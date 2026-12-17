@@ -1,7 +1,9 @@
 package com.dossier.api.service.privacy;
 
 import com.dossier.api.service.privacy.SensitivePatterns.Hit;
+import com.dossier.api.service.dto.ResumeDTO;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.Iterator;
@@ -16,6 +18,8 @@ import java.util.Map;
  * an already stored resume - {@link #redact} strips the values instead.
  */
 public final class SensitiveContent {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final Map<String, String> LABELS = Map.of(
         SensitivePatterns.SSN_ITIN, "a Social Security or tax identification number",
@@ -44,6 +48,28 @@ public final class SensitiveContent {
     /** Scans every string in {@code node}; {@code path} prefixes the reported location ("" for the root). */
     public static void check(String path, JsonNode node) {
         walkCheck(path, null, node);
+    }
+
+    /**
+     * Guard the free-text fields on a resume DTO before any user-scoped or admin-scoped write.
+     * Parsed JSON is checked as structured data so the reported path identifies the submitted field.
+     */
+    public static void checkResume(ResumeDTO dto) {
+        if (dto == null) return;
+        if (dto.getLabel() != null) check("label", "label", dto.getLabel());
+        if (dto.getTarget() != null) check("target", "target", dto.getTarget());
+        if (dto.getTags() != null) {
+            for (int i = 0; i < dto.getTags().size(); i++) {
+                check("tags[" + i + "]", "tag", dto.getTags().get(i));
+            }
+        }
+        String raw = dto.getParsedJson();
+        if (raw == null || raw.isBlank()) return;
+        try {
+            check("parsedJson", JSON.readTree(raw));
+        } catch (Exception notJson) {
+            check("parsedJson", "parsedJson", raw);
+        }
     }
 
     private static void walkCheck(String path, String key, JsonNode node) {

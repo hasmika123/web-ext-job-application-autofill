@@ -133,7 +133,7 @@ public class AiDraftService {
             result = provider.generate(task, d.model(), question, context);
         } catch (AiProviderException e) {
             // Provider/transport failure — nothing is charged; report a generic error.
-            LOG.warn("AI {} failed for user: {}", task.wire(), e.getMessage());
+            LOG.warn("AI {} failed", task.wire());
             return new Result(Status.ERROR, null, d.used(), d.limit(), false, d.resetsAt());
         }
 

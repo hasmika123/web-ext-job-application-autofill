@@ -11,6 +11,7 @@ import "../../src/lib/resume-cap.js";
 import "../../src/lib/sync.js";
 import "../../src/lib/app-tracking.js";
 import "../../src/lib/workspace.js"; // org workspaces: marketer trim/save + consultant matching (WP5)
+import "../../src/lib/sensitive-runtime";
 import "../../src/lib/parser-core.js";
 import "../../src/lib/pdf-ocr.js";
 import "../../src/lib/parser.js";

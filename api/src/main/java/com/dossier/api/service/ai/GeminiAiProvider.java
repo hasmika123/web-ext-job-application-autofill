@@ -376,8 +376,8 @@ public class GeminiAiProvider implements AiProvider {
         }
 
         if (res.statusCode() < 200 || res.statusCode() >= 300) {
-            // Don't leak the key or the full body; log a trimmed, scrubbed message server-side.
-            LOG.warn("Gemini returned {}: {}", res.statusCode(), scrubber.scrub(trim(res.body())));
+            // Provider bodies can echo prompt or resume content; keep the log to the status only.
+            LOG.warn("Gemini returned HTTP {}", res.statusCode());
             throw new AiProviderException("Gemini returned HTTP " + res.statusCode(), res.statusCode(), null);
         }
         return res.body();
@@ -424,8 +424,4 @@ public class GeminiAiProvider implements AiProvider {
         }
     }
 
-    private static String trim(String s) {
-        if (s == null) return "";
-        return s.length() > 300 ? s.substring(0, 300) : s;
-    }
 }

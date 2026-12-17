@@ -29,8 +29,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p><b>Never-collected values stop here.</b> Every prompt and resume text passes {@link SensitivePatterns#redact}
  * on its way to an adapter (an SSN, a bank number, a date of birth ... becomes {@code [removed]}), so no flow - however
- * its service built the prompt - can send one to a provider. A PDF handed over as a file cannot be read here; that
- * input is the one the provider itself sees.
+ * its service built the prompt - can send one to a provider. An original PDF handed over as a file is rejected
+ * before routing because it cannot be inspected or redacted here.
  *
  * <p>Provider text never leaves here unscrubbed: error messages pass the registry's {@link AiKeyScrubber}.
  */
@@ -132,11 +132,14 @@ public class AiRouter implements AiProvider {
 
     @Override
     public AiResult parseResume(String model, String text, String fileBase64, String fileMimeType) throws AiProviderException {
+        if (fileBase64 != null && !fileBase64.isBlank()) {
+            throw new AiProviderException("Resume files must be converted to extracted text before AI parsing", AiErrorKind.UNSUPPORTED_INPUT);
+        }
         Route route = runtime.route(AiTask.PARSE);
         String m = isBlank(model) ? route.model() : model.trim();
         int cap = route.maxOutputTokens();
         String t = guard(AiTask.PARSE, text);
-        return execute(AiTask.PARSE, route, m, (adapter, mm) -> adapter.parseResume(mm, t, fileBase64, fileMimeType, cap), personalContext());
+        return execute(AiTask.PARSE, route, m, (adapter, mm) -> adapter.parseResume(mm, t, null, null, cap), personalContext());
     }
 
     // ---- the call -----------------------------------------------------------

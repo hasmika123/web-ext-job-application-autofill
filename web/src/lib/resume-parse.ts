@@ -185,45 +185,30 @@ function coerceBio(p: Record<string, unknown>, fallback: ParsedBio): ParsedBio {
   };
 }
 
-async function fileToBase64(file: File): Promise<string> {
-  const buf = await file.arrayBuffer();
-  const bytes = new Uint8Array(buf);
-  let bin = "";
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(bin);
-}
-
 /**
  * Server-first pipeline (requires the user's AI-parsing opt-in): extract text in the
  * browser, clean it, and send it to POST /api/ai/parse-resume. When a PDF's extracted
- * text looks garbled (scanned / broken glyph maps / shredded columns), the original
- * file is sent instead so the model reads the layout itself. Any failure — disabled,
- * quota, network, 5xx — falls back to the local heuristic parse, never blocking the
- * upload flow.
+ * text is unreadable, no original file is sent because it cannot be redacted. Any
+ * failure — disabled, quota, network, 5xx — falls back to the local heuristic parse,
+ * never blocking the upload flow.
  */
 export async function parseResumeWithAi(file: File, opts: ParseOptions = {}): Promise<ParsedResume> {
   const isPdf = file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
   let rawText = "";
-  let hadSensitive = false;
   try {
     rawText = await extractText(file);
-    hadSensitive = redactForParsing(rawText).removed > 0;
   } catch {
-    // Unreadable in-browser (e.g. odd PDF) — a PDF can still go to the server whole.
+    // An unreadable PDF has no inspectable text. Keep it local and fail closed rather
+    // than sending the original bytes to the server.
     if (!isPdf) throw new Error("Couldn't read that file.");
+    return { ...parseText(""), garbled: true };
   }
-  rawText = (opts.prepareText ?? ((t: string) => redactForParsing(t).text))(rawText);
+  rawText = redactForParsing((opts.prepareText ?? ((t: string) => t))(rawText)).text;
 
   const garbled = looksGarbled(rawText);
-  // `textOnly` (the setup wizard): the original file cannot be redacted, so it is never sent.
-  // X11.7: a file whose text held a never-collected value is never sent whole (the original cannot be redacted); the scrubbed text goes instead.
-  const useFile = isPdf && garbled && !opts.textOnly && !hadSensitive;
-  const body = useFile
-    ? { fileBase64: await fileToBase64(file), fileMimeType: "application/pdf", consent: true }
-    : { text: cleanForLlm(rawText), consent: true };
+  // `textOnly` remains part of the public options for callers, but all AI parsing
+  // is now text-only: extracted text is the inspectable/redactable boundary.
+  const body = { text: cleanForLlm(rawText), consent: true };
   return { ...(await aiParse(body, rawText)), garbled };
 }
 

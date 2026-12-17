@@ -206,7 +206,7 @@ public class ResumeTailorService {
         try {
             result = provider.generate(AiTask.TAILOR, d.model(), buildPrompt(job, role, company, parsed, bullets), "");
         } catch (AiProviderException e) {
-            LOG.warn("Resume tailoring failed for user: {}", e.getMessage());
+            LOG.warn("Resume tailoring failed");
             return new Result(Status.ERROR, null, false, d.used(), d.limit(), d.resetsAt());
         }
         // The provider billed us whether or not the reply is usable, so the call is recorded first.

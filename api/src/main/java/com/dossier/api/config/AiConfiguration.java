@@ -80,7 +80,7 @@ public class AiConfiguration {
         );
         AiProviderRegistry registry = new AiProviderRegistry(
             List.of(
-                new AiProviderRegistry.Entry("gemini", "Google Gemini", "cloud", GEMINI_KEY_ENV_VAR, true, !key.isEmpty(), List.of("STRUCTURED_OUTPUT", "FILES"), gemini)
+                new AiProviderRegistry.Entry("gemini", "Google Gemini", "cloud", GEMINI_KEY_ENV_VAR, true, !key.isEmpty(), List.of("STRUCTURED_OUTPUT"), gemini)
             ),
             scrubber
         );
@@ -108,7 +108,7 @@ public class AiConfiguration {
                     GEMINI_KEY_ENV_VAR,
                     true,
                     true,
-                    List.of("STRUCTURED_OUTPUT", "FILES"),
+                    List.of("STRUCTURED_OUTPUT"),
                     new StubAiProvider(props.getModel(), env.getProperty("dossier.ai.stub-parse-resume", Boolean.class, true))
                 )
             ),

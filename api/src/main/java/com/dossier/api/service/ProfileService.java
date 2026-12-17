@@ -23,6 +23,7 @@ import com.dossier.api.service.ent.resumes.OrgResumeCap;
 import com.dossier.api.service.dto.ResumeDTO;
 import com.dossier.api.service.mapper.BioMapper;
 import com.dossier.api.service.mapper.ResumeMapper;
+import com.dossier.api.service.privacy.SensitiveContent;
 import com.dossier.api.service.resume.ResumeActAs;
 import com.dossier.api.service.resume.ResumeDocEvent;
 import com.dossier.api.service.resume.ResumeLifecycle;
@@ -269,6 +270,7 @@ public class ProfileService {
 
     /** As {@link #createResume(ResumeDTO)} but with an explicit {@code kind}; the plan cap applies either way. */
     public ResumeDTO createResume(ResumeDTO dto, ResumeKind kind) {
+        SensitiveContent.checkResume(dto);
         // Lock the account row before counting and inserting. The cap is a per-account invariant;
         // without this lock two simultaneous extension/web creates can both pass the same count.
         User user = currentUserForResumeCreate();
@@ -436,6 +438,7 @@ public class ProfileService {
      * the full DTO. A {@code null} field means "leave as-is", not "clear".
      */
     public ResumeDTO updateResume(Long id, ResumeDTO dto) {
+        SensitiveContent.checkResume(dto);
         Resume resume = ownedResume(id);
         if (dto.getLabel() != null) {
             resume.setLabel(dto.getLabel());
