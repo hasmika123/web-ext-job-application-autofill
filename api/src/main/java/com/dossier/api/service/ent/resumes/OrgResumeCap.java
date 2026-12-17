@@ -2,6 +2,7 @@ package com.dossier.api.service.ent.resumes;
 
 import com.dossier.api.domain.ent.OrgSetting;
 import com.dossier.api.repository.ent.OrgSettingRepository;
+import com.dossier.api.security.SecurityUtils;
 import com.dossier.api.service.ResumeBuilderSettings;
 import com.dossier.api.service.ent.TenantContext;
 import com.dossier.api.service.ent.TenantContextHolder;
@@ -13,8 +14,8 @@ import org.springframework.stereotype.Service;
 /**
  * The Resume Builder's resume cap inside an organization workspace (Enterprise V2, doc 19 section 3.1 and doc 24: the organization license, not the
  * personal Free / Pro / Autopilot plan, decides how many resumes an enterprise account keeps). It sits behind the one existing cap check
- * ({@code ProfileService.enforceResumeLimit}): when the request is for an organization (taken from the host the visitor arrived on, never
- * from anything the client sends, or from the organization an act-for call was authorised against) the cap is the organization's value of
+ * ({@code ProfileService.enforceResumeLimit}): when the request is for an organization (taken from the verified tenant host, enterprise extension
+ * token, or the organization an act-for call was authorised against; never from anything an ordinary client sends) the cap is the organization's value of
  * {@link EnterpriseSettingKeys#ORG_LICENSE_RESUMES_MAX}; any other request is the personal product and this class answers empty, so a personal
  * account's behaviour is exactly what it always was.
  *
@@ -57,6 +58,10 @@ public class OrgResumeCap {
     public static Optional<Long> orgOfThisRequest() {
         Optional<Long> acting = ResumeActAs.current().map(ResumeActAs.Scope::orgId);
         if (acting.isPresent()) return acting;
+        // Enterprise extension calls run on the platform API host, so there is no tenant-host
+        // context to consult. The verified ext=1 token's tid is the request's organization.
+        Optional<Long> extension = SecurityUtils.currentExtensionTenant();
+        if (extension.isPresent()) return extension;
         if (ORG_OVERRIDE.get() != null) return Optional.of(ORG_OVERRIDE.get());
         return TenantContextHolder.current().filter(TenantContext::isTenant).map(TenantContext::orgId);
     }

@@ -31,7 +31,7 @@ public final class SecurityUtils {
     public static final String TOKEN_TYPE_CLAIM = "token_type";
 
     // Enterprise V2 (X1.5): a session minted on a tenant host is bound to that tenant. tid = organization id, hid = the
-    // hostname row it was minted on. Absent on every personal / extension token (the extension never carries tid).
+    // hostname row it was minted on. Personal tokens have neither; enterprise extension tokens carry tid without hid.
     public static final String TENANT_CLAIM = "tid";
 
     public static final String HOSTNAME_CLAIM = "hid";

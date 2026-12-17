@@ -269,7 +269,9 @@ public class ProfileService {
 
     /** As {@link #createResume(ResumeDTO)} but with an explicit {@code kind}; the plan cap applies either way. */
     public ResumeDTO createResume(ResumeDTO dto, ResumeKind kind) {
-        User user = currentUser();
+        // Lock the account row before counting and inserting. The cap is a per-account invariant;
+        // without this lock two simultaneous extension/web creates can both pass the same count.
+        User user = currentUserForResumeCreate();
         enforceResumeLimit(user.getLogin());
         Resume resume = resumeMapper.toEntity(dto);
         resume.setId(null);
@@ -367,7 +369,9 @@ public class ProfileService {
      * resume to copy) can refuse before any of it (R2.6: "cap checked first").
      */
     public void assertCanCreateResume() {
-        enforceResumeLimitFor(currentUser().getLogin());
+        // Resume Builder parses/copies a source after this check and before createResume; hold the
+        // same account lock across that transaction so the preflight cannot race another create.
+        enforceResumeLimitFor(currentUserForResumeCreate().getLogin());
     }
 
     private void enforceResumeLimitFor(String login) {
@@ -523,6 +527,16 @@ public class ProfileService {
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No authenticated user")
         );
         return userRepository.findOneByLogin(login).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found")
+        );
+    }
+
+    /** The locked account row used only by resume-cap admission checks. */
+    private User currentUserForResumeCreate() {
+        String login = SecurityUtils.getCurrentUserLogin().orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No authenticated user")
+        );
+        return userRepository.findOneByLoginForUpdate(login).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authenticated user not found")
         );
     }

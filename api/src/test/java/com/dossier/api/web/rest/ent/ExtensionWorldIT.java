@@ -1,13 +1,19 @@
 package com.dossier.api.web.rest.ent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.dossier.api.IntegrationTest;
+import com.dossier.api.domain.ent.OrgSetting;
 import com.dossier.api.domain.enumeration.OrgMemberStatus;
+import com.dossier.api.repository.ent.OrgSettingRepository;
+import com.dossier.api.service.settings.EnterpriseSettingKeys;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 class ExtensionWorldIT extends AbstractEnterpriseWorldIT {
 
     private static final List<String> OPEN_ON_PLATFORM = List.of("/api/profile/version", "/api/profile/resumes", "/api/profile/applications", "/api/ai/usage");
+
+    @Autowired private OrgSettingRepository orgSettings;
 
     @Test
     void theEnterpriseExtensionTokenCarriesTidAndExtAndNoHostnameAndNeverTheLoginInTheResponse() throws Exception {
@@ -65,6 +73,49 @@ class ExtensionWorldIT extends AbstractEnterpriseWorldIT {
         assertThat(v.path("account").path("marketer").isBoolean()).isTrue();
         assertThat(v.path("plan").asText()).isEqualTo("FREE");
         assertThat(v.path("workspaces").size()).as("at most the one organization this account belongs to").isLessThanOrEqualTo(1);
+    }
+
+    @Test
+    void theEnterpriseExtensionUsesTheOrganizationCapOnThePlatformHostEvenWithoutAPersonalOrAddonLicense() throws Exception {
+        // This fixture has an active enterprise seat but no personal Pro subscription and no
+        // consultant add-on license. The organization setting is still the resume-cap source.
+        OrgSetting cap = new OrgSetting();
+        cap.setOrgId(acme.getId());
+        cap.setSettingKey(EnterpriseSettingKeys.ORG_LICENSE_RESUMES_MAX);
+        cap.setValueJson("5");
+        cap.setUpdatedBy("extension-world-it");
+        orgSettings.saveAndFlush(cap);
+
+        String access = extensionSession().get("accessToken").asText();
+        for (int i = 1; i <= 5; i++) {
+            MvcResult created = mockMvc
+                .perform(
+                    post("/api/profile/resumes")
+                        .header(HOST, PLATFORM_HOST)
+                        .header("Authorization", "Bearer " + access)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"label\":\"Enterprise " + i + "\"}")
+                )
+                .andReturn();
+            assertThat(created.getResponse().getStatus()).as(created.getResponse().getContentAsString()).isEqualTo(201);
+        }
+
+        MvcResult over = mockMvc
+            .perform(
+                post("/api/profile/resumes")
+                    .header(HOST, PLATFORM_HOST)
+                    .header("Authorization", "Bearer " + access)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"label\":\"Enterprise six\"}")
+            )
+            .andReturn();
+        JsonNode body = mapper.readTree(over.getResponse().getContentAsString());
+        assertThat(over.getResponse().getStatus()).isEqualTo(402);
+        assertThat(body.path("code").asText()).isEqualTo("RESUME_LIMIT");
+        assertThat(body.path("plan").asText()).isEqualTo("ORGANIZATION");
+        assertThat(body.path("limit").asInt()).isEqualTo(5);
+        assertThat(body.path("count").asInt()).isEqualTo(5);
+        assertThat(body.path("detail").asText()).contains("organization's license");
     }
 
     @Test

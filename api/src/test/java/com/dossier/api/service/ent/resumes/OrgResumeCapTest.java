@@ -16,6 +16,9 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 /** The organization license's resume cap: only for a request that is for an organization, an organization's own override first, bad overrides ignored. */
 class OrgResumeCapTest {
@@ -35,6 +38,7 @@ class OrgResumeCapTest {
     @AfterEach
     void clear() {
         TenantContextHolder.clear();
+        SecurityContextHolder.clearContext();
     }
 
     private void override(Long orgId, String json) {
@@ -80,5 +84,20 @@ class OrgResumeCapTest {
         assertThat(ResumeActAs.run(owner, new ResumeActAs.Scope(9L, "marketer", 1L), () -> cap.forThisRequest())).contains(new OrgResumeCap.Limit(9L, 25));
         assertThat(OrgResumeCap.inOrg(9L, () -> cap.forThisRequest())).contains(new OrgResumeCap.Limit(9L, 25));
         assertThat(cap.forThisRequest()).as("nothing leaks out of the scope").isEmpty();
+    }
+
+    @Test
+    void anEnterpriseExtensionTokenUsesItsVerifiedTidOnThePlatformHost() {
+        when(orgSettings.findByOrgIdAndSettingKey(9L, EnterpriseSettingKeys.ORG_LICENSE_RESUMES_MAX)).thenReturn(Optional.empty());
+        Jwt token = Jwt
+            .withTokenValue("access")
+            .header("alg", "none")
+            .subject("ent#9#consultant@example.test")
+            .claim("ext", 1)
+            .claim("tid", 9L)
+            .build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(token));
+
+        assertThat(cap.forThisRequest()).contains(new OrgResumeCap.Limit(9L, 25));
     }
 }
