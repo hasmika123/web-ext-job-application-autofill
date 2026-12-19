@@ -17,8 +17,9 @@ import NewResumeForConsultant from "@/components/ent/resumes/NewResumeForConsult
 
 /**
  * Resumes (Marketing workspace). One call draws the page of rows and the pending-review count. Resumes are
- * metadata only, so View opens a read-only preview, Edit changes the metadata as a new version, and Download is shown disabled with
- * "No file stored" (the API answers 404 and we never invent a file). E1: a marketer prepares and REQUESTS approval, the org admin approves.
+ * View opens a read-only preview, Edit changes the metadata as a new version, and Download links only to an approved current
+ * Resume Builder PDF whose bytes the API has confirmed. Rows without those bytes remain disabled with "No file stored".
+ * E1: a marketer prepares and REQUESTS approval, the org admin approves.
  */
 
 const CHIP: Record<Approval, { cls: string; dot: string }> = {
@@ -301,14 +302,28 @@ export default function ResumesPage({ orgId }: MktPageProps) {
                                 <PencilIcon size={15} aria-hidden />
                                 Edit
                               </button>
-                              <Tooltip content={r.hasFile ? "Download" : "No file stored"}>
-                                <span title={r.hasFile ? undefined : "No file stored"} className="inline-flex">
-                                  <button type="button" className={ACTION} disabled={!r.hasFile} aria-label={r.hasFile ? `Download ${r.title}` : `Download ${r.title} (No file stored)`}>
+                              {r.hasFile ? (
+                                <Tooltip content="Download">
+                                  <a
+                                    href={`/api/orgs/${orgId}/mkt/resumes/${r.id}/download`}
+                                    className={ACTION}
+                                    aria-label={`Download ${r.title}`}
+                                    download
+                                  >
                                     <DownloadIcon size={15} aria-hidden />
                                     Download
-                                  </button>
-                                </span>
-                              </Tooltip>
+                                  </a>
+                                </Tooltip>
+                              ) : (
+                                <Tooltip content="No file stored">
+                                  <span title="No file stored" className="inline-flex">
+                                    <button type="button" className={ACTION} disabled aria-label={`Download ${r.title} (No file stored)`}>
+                                      <DownloadIcon size={15} aria-hidden />
+                                      Download
+                                    </button>
+                                  </span>
+                                </Tooltip>
+                              )}
                               {kebab(r)}
                             </span>
                           </td>

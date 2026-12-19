@@ -1,7 +1,8 @@
 /**
  * The Marketing Resumes board's data (design: Resumes). One call to `GET /api/orgs/{orgId}/mkt/resumes` (through the BFF) draws the KPIs,
- * the page of rows and "Recent Resume Activity". Resumes are metadata only (no file bytes): View is a read-only preview, Edit changes the
- * metadata (a new version), Download is honestly "No file stored". E1: a marketer prepares and REQUESTS approval; the org admin approves.
+ * the page of rows and "Recent Resume Activity". Rows carry metadata plus a server-confirmed `hasFile` flag for an approved current
+ * Resume Builder PDF: View is a read-only preview, Edit changes the metadata (a new version), and Download is disabled when bytes are absent.
+ * E1: a marketer prepares and REQUESTS approval; the org admin approves.
  * A section the API leaves out is drawn as an honest empty state, never a made-up row.
  */
 

@@ -7,6 +7,11 @@ import com.dossier.api.web.rest.org.OrgPermissionRequired;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -61,11 +66,17 @@ public class MktResumesResource {
         return service.detail(me, id);
     }
 
-    @Operation(summary = "Download", description = "Resumes are metadata only: 404 NO_FILE_STORED with a message. Never invents a file.")
+    @Operation(summary = "Download the approved resume PDF", description = "Returns the current stored Resume Builder PDF for an APPROVED linked resume. Pending or stale approval is 409 RESUME_NOT_APPROVED; a PDF that is still rendering is 409 PDF_NOT_READY; missing bytes are 404. Scope is checked before the file lookup.")
     @GetMapping("/{id}/download")
     @OrgPermissionRequired
-    public void download(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me, @PathVariable Long id) {
-        service.download(me, id);
+    public ResponseEntity<byte[]> download(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me, @PathVariable Long id) {
+        var file = service.download(me, id);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.attachment().filename(file.fileName()).build());
+        headers.setCacheControl(CacheControl.noStore());
+        headers.add("X-Content-Type-Options", "nosniff");
+        return ResponseEntity.ok().headers(headers).body(file.content());
     }
 
     @Operation(

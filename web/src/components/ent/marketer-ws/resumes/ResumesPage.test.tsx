@@ -133,6 +133,18 @@ describe("ResumesPage (board)", () => {
     expect(calls.some((c) => /download/.test(c.url))).toBe(false);
   });
 
+  it("links an available approved PDF to the scoped marketer download route", async () => {
+    const items = rows();
+    items[0] = { ...items[0], hasFile: true };
+    stub((url) => (/\/mkt\/resumes\/\d+$/.test(url) ? json(200, detail()) : json(200, fixture({ items }))));
+    mount();
+    await screen.findByText("Alex Morgan - Consulting Resume");
+    const row = document.querySelector('[data-resume-row="1"]') as HTMLElement;
+    const link = within(row).getByRole("link", { name: "Download Alex Morgan - Consulting Resume" });
+    expect(link.getAttribute("href")).toBe("/api/orgs/2/mkt/resumes/1/download");
+    expect(link.hasAttribute("download")).toBe(true);
+  });
+
   it("asks the API again, from page one, when the search rests", async () => {
     mount();
     await screen.findByText("Alex Morgan - Consulting Resume");

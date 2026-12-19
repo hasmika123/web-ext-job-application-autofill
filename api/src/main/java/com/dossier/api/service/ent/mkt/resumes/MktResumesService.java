@@ -49,8 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The Marketing workspace Resumes board (permission {@code resumes.view_for}, scope ASSIGNED for a Marketing Specialist).
  *
- * <p>Resumes are metadata only: there are no file bytes, so Download is honestly "No file stored" (404). View is a read-only preview
- * drawn from {@code headline}, {@code summary_text}, the consultant's skills and {@code org_resume_experience}. A marketer may edit
+ * <p>View is a read-only preview drawn from {@code headline}, {@code summary_text}, the consultant's skills and {@code org_resume_experience}.
+ * Download serves the already-rendered, approved Resume Builder PDF when the linked file is current and present. A marketer may edit
  * the metadata ({@code resumes.edit_for}): that is a new version of the row (the schema keeps one row per resume with its current
  * {@code version_no}); an APPROVED resume that is edited goes back to PENDING because nothing a marketer wrote counts until it is approved
  * again. A marketer REQUESTS approval ({@code PENDING}); only a holder of {@code resumes.approve_request} (the org admin) approves, and
@@ -83,6 +83,7 @@ public class MktResumesService {
     private final OrgAuditService audit;
     private final AuthorizationService authorization;
     private final Clock clock;
+    private final MktResumeDownloadService downloads;
 
     /** Fingerprint lookup for the approval pin (X7.4); absent in hand-wired unit tests. */
     @Autowired(required = false)
@@ -93,23 +94,43 @@ public class MktResumesService {
     private ApprovalHolds holds;
 
     @Autowired
-    public MktResumesService(MktScope scope, MktResumeRepository resumes, MktResumeEventRepository events, OrgAuditService audit, AuthorizationService authorization) {
-        this(scope, resumes, events, audit, authorization, Clock.systemUTC());
+    public MktResumesService(
+        MktScope scope,
+        MktResumeRepository resumes,
+        MktResumeEventRepository events,
+        OrgAuditService audit,
+        AuthorizationService authorization,
+        MktResumeDownloadService downloads
+    ) {
+        this(scope, resumes, events, audit, authorization, Clock.systemUTC(), downloads);
     }
 
     MktResumesService(MktScope scope, MktResumeRepository resumes, MktResumeEventRepository events, OrgAuditService audit, AuthorizationService authorization, Clock clock) {
+        this(scope, resumes, events, audit, authorization, clock, null);
+    }
+
+    MktResumesService(
+        MktScope scope,
+        MktResumeRepository resumes,
+        MktResumeEventRepository events,
+        OrgAuditService audit,
+        AuthorizationService authorization,
+        Clock clock,
+        MktResumeDownloadService downloads
+    ) {
         this.scope = scope;
         this.resumes = resumes;
         this.events = events;
         this.audit = audit;
         this.authorization = authorization;
         this.clock = clock;
+        this.downloads = downloads;
     }
 
     // ---- the board -------------------------------------------------------------------------------------------------------------
 
     /** One resume with everything a row needs. */
-    private record Item(OrgResume resume, ConsultantProfile consultant, List<ConsultantSkill> skills, List<MktResumeEvent> events, String approval) {}
+    private record Item(OrgResume resume, ConsultantProfile consultant, List<ConsultantSkill> skills, List<MktResumeEvent> events, String approval, boolean hasFile) {}
 
     @Transactional(readOnly = true)
     public Page list(OrgMembership me, Query q) {
@@ -137,12 +158,18 @@ public class MktResumesService {
         return detailOf(me, view, one(view, id));
     }
 
-    /** Download: no file bytes are stored for an org resume, so the answer is a 404 that says so (the consultant check still comes first). */
+    /** Download the approved builder PDF after the marketer's scope and derived approval state have been checked. */
     @Transactional(readOnly = true)
-    public void download(OrgMembership me, Long id) {
+    public MktResumeDownloadService.Download download(OrgMembership me, Long id) {
         MktScope.View view = scope.resolve(me, VIEW_KEY);
-        one(view, id);
-        throw OrgException.coded(404, "NO_FILE_STORED", "No file is stored for this resume.", Map.of());
+        Item item = one(view, id);
+        if (!MktResumesDto.APPROVED.equals(item.approval())) {
+            throw OrgException.coded(409, "RESUME_NOT_APPROVED", "The consultant must approve this resume before it can be downloaded.", Map.of());
+        }
+        if (downloads == null) throw OrgException.coded(404, "NO_FILE_STORED", "No file is stored for this resume.", Map.of());
+        MktResumeDownloadService.Download file = downloads.download(item.resume());
+        audit.record(me, OrgAuditService.EXPORT, OrgAuditService.TARGET_RESUME, null, String.valueOf(item.resume().getId()), "format=pdf resume=" + item.resume().getName());
+        return file;
     }
 
     // ---- writes (the marketer prepares and requests; nothing here submits for a consultant) ------------------------------------
@@ -304,7 +331,8 @@ public class MktResumesService {
             ConsultantProfile c = consultants.get(r.getConsultantId());
             if (c == null || !view.sees(r.getConsultantId())) continue; // a resume whose consultant is not visible never shows
             List<MktResumeEvent> evs = byResume.getOrDefault(r.getId(), List.of());
-            out.add(new Item(r, c, skillsOf(skills.getOrDefault(c.getId(), List.of())), evs, approvalOf(r, evs)));
+            String approval = approvalOf(r, evs);
+            out.add(new Item(r, c, skillsOf(skills.getOrDefault(c.getId(), List.of())), evs, approval, hasFile(r, approval)));
         }
         return out;
     }
@@ -315,13 +343,15 @@ public class MktResumesService {
         scope.require(view, r.getConsultantId());
         ConsultantProfile c = resumes.consultants(view.orgId(), List.of(r.getConsultantId())).stream().findFirst().orElseThrow(OrgNotFoundException::new);
         List<MktResumeEvent> evs = events.forResumes(view.orgId(), List.of(r.getId()));
-        return new Item(r, c, skillsOf(resumes.skills(view.orgId(), List.of(c.getId()))), evs, approvalOf(r, evs));
+        String approval = approvalOf(r, evs);
+        return new Item(r, c, skillsOf(resumes.skills(view.orgId(), List.of(c.getId()))), evs, approval, hasFile(r, approval));
     }
 
     private Item reload(MktScope.View view, Item before, MktResumeEvent added) {
         List<MktResumeEvent> evs = new ArrayList<>(before.events());
         evs.add(added);
-        return new Item(before.resume(), before.consultant(), before.skills(), evs, approvalOf(before.resume(), evs));
+        String approval = approvalOf(before.resume(), evs);
+        return new Item(before.resume(), before.consultant(), before.skills(), evs, approval, hasFile(before.resume(), approval));
     }
 
     private static List<ConsultantSkill> skillsOf(List<ConsultantSkill> list) {
@@ -366,9 +396,13 @@ public class MktResumesService {
         return new Row(
             r.getId(), c.getId(), c.getDisplayName(), c.getJobTitle(), null, r.getName(), r.getTargetRole(), r.getVersionNo() == null ? 1 : r.getVersionNo(),
             r.getUpdatedAt(), r.isPrimaryForOrg(), c.getProfileCompleteness() == null ? 0 : c.getProfileCompleteness(), i.approval(),
-            false, // no file bytes are stored for an org resume
+            i.hasFile(),
             canEdit
         );
+    }
+
+    private boolean hasFile(OrgResume resume, String approval) {
+        return downloads != null && MktResumesDto.APPROVED.equals(approval) && downloads.hasCurrentPdf(resume);
     }
 
     private Detail detailOf(OrgMembership me, MktScope.View view, Item i) {

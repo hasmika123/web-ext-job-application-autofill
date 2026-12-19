@@ -10,12 +10,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.dossier.api.domain.enumeration.OrgMemberStatus;
 import com.dossier.api.domain.enumeration.OrgRole;
 import com.dossier.api.domain.enumeration.OrgStatus;
 import com.dossier.api.service.ent.mkt.resumes.MktResumesDto;
+import com.dossier.api.service.ent.mkt.resumes.MktResumeDownloadService;
 import com.dossier.api.service.ent.mkt.resumes.MktResumesService;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.web.rest.org.OrgPermissionRequired;
@@ -75,6 +78,20 @@ class MktResumesResourceTest {
             .andExpect(status().isOk());
         verify(service).requestApproval(me, 10L);
         verify(service).markNeedsUpdate(me, 10L, "stale");
+    }
+
+    @Test
+    void downloadStreamsTheApprovedPdfWithSafeFileHeaders() throws Exception {
+        byte[] pdf = "%PDF-1.7 test".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        when(service.download(me, 10L)).thenReturn(new MktResumeDownloadService.Download(pdf, "application/pdf", "alex-resume.pdf"));
+
+        mvc.perform(get("/api/orgs/7/mkt/resumes/10/download").requestAttr(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE, me))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+            .andExpect(content().bytes(pdf))
+            .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("alex-resume.pdf")))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+        verify(service).download(me, 10L);
     }
 
     @Test
