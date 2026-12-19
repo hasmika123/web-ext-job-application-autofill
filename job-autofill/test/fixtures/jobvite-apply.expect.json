@@ -1,0 +1,19 @@
+{
+  "url": "https://jobs.jobvite.com/cs-demo/job/synthetic/apply",
+  "adapter": "generic",
+  "capturedAt": "2026-12-19",
+  "step": "apply",
+  "notes": "Scrubbed rendered Jobvite application contract; stable autocomplete, label, legend, and first-attachment signals only.",
+  "map": {
+    "firstName": { "sel": "input[autocomplete=\"given-name\"]", "kind": "text" },
+    "lastName": { "sel": "input[autocomplete=\"family-name\"]", "kind": "text" },
+    "email": { "sel": "input[autocomplete=\"email\"]", "kind": "text" },
+    "phone": { "sel": "input[autocomplete=\"tel\"]", "kind": "text" },
+    "race": { "sel": "#jv-field-qa-race", "kind": "select" },
+    "authorizedToWork": { "sel": "#jv-field-qa-auth-no", "kind": "boolean" }
+  },
+  "manual": [],
+  "absent": [],
+  "required": { "total": 4, "leftEmptyAfterFill": 0, "leftEmptyLabels": [] },
+  "submit": { "neverClick": ["button[aria-label=\"Send Application\"]"], "next": null }
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+  <body class="jv-desktop jv-page-apply">
+    <main class="jv-page-body">
+      <form class="jv-form" action="/synthetic/job/apply" method="get">
+        <div class="jv-form-field">
+          <label class="jv-form-field-label" for="jv-field-qa-first">First Name*</label>
+          <input id="jv-field-qa-first" name="input-qa-first" autocomplete="given-name" required>
+        </div>
+        <div class="jv-form-field">
+          <label class="jv-form-field-label" for="jv-field-qa-last">Last Name*</label>
+          <input id="jv-field-qa-last" name="input-qa-last" autocomplete="family-name" required>
+        </div>
+        <div class="jv-form-field">
+          <label class="jv-form-field-label" for="jv-field-qa-email">Email*</label>
+          <input id="jv-field-qa-email" name="input-qa-email" autocomplete="email" required>
+        </div>
+        <div class="jv-form-field">
+          <label class="jv-form-field-label" for="jv-field-qa-phone">Phone</label>
+          <input id="jv-field-qa-phone" name="input-qa-phone" type="tel" autocomplete="tel">
+        </div>
+
+        <div class="jv-form-field">
+          <label class="jv-form-field-label" for="jv-field-qa-race">Race*</label>
+          <select id="jv-field-qa-race" name="input-qa-race" required>
+            <option value="">Select an option...</option>
+            <option>Decline to Self Identify</option>
+          </select>
+        </div>
+
+        <fieldset class="jv-input-group">
+          <legend class="jv-form-field-legend">Are you legally authorized to work in the United States?</legend>
+          <label class="jv-input-group-row" for="jv-field-qa-auth-no">
+            <input id="jv-field-qa-auth-no" name="qa-auth" type="radio">no
+          </label>
+          <label class="jv-input-group-row" for="jv-field-qa-auth-yes">
+            <input id="jv-field-qa-auth-yes" name="qa-auth" type="radio">yes
+          </label>
+        </fieldset>
+
+        <div id="attachmentDropdown" class="jv-add-attachment ng-hide">
+          <div class="jv-add-attachment-item">
+            <span>Type or Paste Resume</span>
+            <label class="jv-text-block jv-text-link" for="file-input-0">File</label>
+            <input id="file-input-0" type="file">
+          </div>
+          <div class="jv-add-attachment-item">
+            <span>Type or Paste Cover Letter</span>
+            <label class="jv-text-block jv-text-link" for="file-input-1">File</label>
+            <input id="file-input-1" type="file">
+          </div>
+        </div>
+
+        <button type="submit" aria-label="Send Application">Send Application</button>
+      </form>
+    </main>
+  </body>
+</html>
