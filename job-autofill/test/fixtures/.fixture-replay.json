@@ -1,5 +1,6 @@
 {
   "fixtures": [
+    "jobvite-apply.html",
     "job-capture/greenhouse-figma.html",
     "job-capture/lever-rover-apply.html",
     "job-capture/lever-rover.html",

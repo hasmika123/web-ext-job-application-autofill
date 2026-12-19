@@ -31,6 +31,8 @@ const PERSONA = {
   github: "https://github.com/synthetic-candidate",
   website: "https://synthetic.example.test",
   city: "San Francisco",
+  authorizedToWork: true,
+  race: "Decline to Self Identify",
 };
 const RESUME = { skills: ["JavaScript", "TypeScript"] };
 

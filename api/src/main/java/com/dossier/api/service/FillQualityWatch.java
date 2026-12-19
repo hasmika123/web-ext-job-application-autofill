@@ -178,6 +178,7 @@ public class FillQualityWatch {
     private static String fixturePathFor(String ats) {
         return switch (String.valueOf(ats).toLowerCase(Locale.ROOT)) {
             case "lever" -> "test/fixtures/job-capture/lever-rover-apply.html";
+            case "jobvite" -> "test/fixtures/jobvite-apply.html";
             default -> FIXTURE_ROOT + String.valueOf(ats).toLowerCase(Locale.ROOT) + "/";
         };
     }

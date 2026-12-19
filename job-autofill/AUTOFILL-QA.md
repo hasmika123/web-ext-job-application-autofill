@@ -184,3 +184,26 @@ Build: local RootCRM development build from `smartrecruiters-autofill-fix`, outp
 | SmartRecruiters | Prior final no-submit recheck showed profile values surviving asynchronous résumé parsing, résumé/message accepted, and shadow fields reachable. | City and phone still require manual review/format correction. |
 
 This is evidence of the current support boundaries, not a claim that every ATS can be completed through its last page. The new Lever behavior is tracked in `.scratch/autofill-autopilot/issues/13-lever-location-autocomplete.md`.
+
+## 16. 2026-12-19 Jobvite rendered contract and replay coverage
+
+The public Jobvite demo was inspected with a read-only headless browser. The location/language gate was submitted with the synthetic `USA` choice only; no candidate values, resume, or application action was submitted.
+
+- The rendered page has no iframe and uses a Jobvite application form with dynamic `jv-field-*` IDs. Stable signals are W3C `autocomplete` tokens for first name, last name, email, and phone; visible labels for EEO selects; and `<fieldset><legend>` for radio questions.
+- The page exposes three hidden file inputs. `file-input-0` is the first attachment input under Jobvite's `Type or Paste Resume` attachment menu; cover letter and portfolio inputs follow it. No file was assigned in this check.
+- The final action is a `Send Application` submit button. The generic plan contains no submit button.
+- A scrubbed mirror of this contract is `test/fixtures/jobvite-apply.html`; `test/jobvite.test.js` verifies 8 cases. The generic matcher handled the captured stable signals, so no dedicated Jobvite adapter was added.
+
+This is rendered-structure and replay evidence, not a fresh claim that a live Jobvite application can be completed. Live resume attachment/read-back remains a manual follow-up under the no-submit boundary.
+
+## 17. 2026-12-19 regression corpus and alert evidence
+
+Point 2.4 local evidence is now tied to the shared scrubbed replay path:
+
+- `test/fixtures/.fixture-replay.json` lists five contracts, including `jobvite-apply.html`; the sidecars are reviewed expectations rather than generated snapshots.
+- `node test/fixture_replay.test.js` passed with 5 fixtures, 14/14 mapped fields, and zero required-field or submit-guard failures.
+- `FillQualityWatch` now resolves a Jobvite regression to `test/fixtures/jobvite-apply.html`, and `FillQualityWatchTest` asserts that path.
+- CI retains `job-autofill/.output/fixture-report.json` when the extension job fails. This is failure evidence, not a live ATS smoke test.
+- The backend alert remains an in-app admin notification. External email is not claimed because the alert payload is not email-worthy and no external destination was specified.
+
+This section does not close the live no-submit recheck or prove a scheduled real-form matrix. Those remain explicit follow-ups under ticket 12.

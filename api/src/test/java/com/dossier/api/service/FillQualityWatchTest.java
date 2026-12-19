@@ -46,6 +46,18 @@ class FillQualityWatchTest {
     }
 
     @Test
+    void pointsJobviteAlertsAtTheScrubbedReplayFixture() {
+        var alerts = FillQualityWatch.detect(
+            Map.of("jobvite", window(30, 300, 210)), // 70%; drop > 15 points
+            Map.of("jobvite", window(100, 1_000, 900)) // 90%
+        );
+
+        assertThat(alerts).singleElement().satisfies(a ->
+            assertThat(a.fixturePath()).isEqualTo("test/fixtures/jobvite-apply.html")
+        );
+    }
+
+    @Test
     void runRollsUpThePreviousDayAndPublishesAnIdempotentSafeAdminNotice() {
         FillEventRepository fills = mock(FillEventRepository.class);
         FillQualityDailyRepository daily = mock(FillQualityDailyRepository.class);
