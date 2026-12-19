@@ -209,6 +209,15 @@ export function makeServices(handoff: Handoff): ResumeUploadServices {
       } catch {
         fileStored = false;
       }
+      // Match the web owner flow: only after the file is stored do we convert the uploaded row
+      // into a Builder document. The server keeps the original aside during this idempotent import,
+      // and the existing organization-link listener refreshes the marketer's directory row.
+      let builderReady = true;
+      try {
+        await provider.importUploadedResume(serverId);
+      } catch {
+        builderReady = false;
+      }
       try {
         await JAF.sync.pullAll(provider, JAF.storage);
       } catch {
@@ -232,9 +241,12 @@ export function makeServices(handoff: Handoff): ResumeUploadServices {
       } catch {
         /* local cache/pre-select best-effort; the server copy is authoritative */
       }
-      return fileStored
+      const warnings: string[] = [];
+      if (!fileStored) warnings.push("the PDF didn't upload — re-upload it from kiwiply.com");
+      if (!builderReady) warnings.push("it couldn't be prepared for Resume Builder — open it from kiwiply.com to retry");
+      return warnings.length === 0
         ? { ok: true, id: serverId, label: input.label }
-        : { ok: true, id: serverId, label: input.label, warning: "Resume added, but the PDF didn't upload — re-upload it from kiwiply.com." };
+        : { ok: true, id: serverId, label: input.label, warning: "Resume added, but " + warnings.join("; ") + "." };
     },
     // No onUpdateProfile → the form hides the "Detected contact" / base-profile panel.
   };

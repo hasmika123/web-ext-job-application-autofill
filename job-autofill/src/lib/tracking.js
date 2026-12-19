@@ -67,6 +67,7 @@
     async archiveResume(/* serverId, archived */) { throw new NotSupportedError("archiveResume"); }
     async createResume(/* meta */) { throw new NotSupportedError("createResume (Phase 3b)"); }
     async uploadResumeFile(/* serverId, fileBlob, fileName */) { throw new NotSupportedError("uploadResumeFile (Phase 3b)"); }
+    async importUploadedResume(/* serverId */) { throw new NotSupportedError("importUploadedResume (Resume Builder)"); }
     // The stored file of one of the user's resumes (pull-only: the mirror caches it so a fill can attach it).
     async downloadResumeFile(/* serverId */) { throw new NotSupportedError("downloadResumeFile"); }
     async uploadApplicationAttachment(/* serverId, fileBlob, fileName */) { throw new NotSupportedError("uploadApplicationAttachment (Phase 3d)"); }
@@ -606,6 +607,13 @@
       async createResume(meta) {
         const saved = await request("POST", "/api/profile/resumes", { body: meta || {} });
         return dtoToResume(saved);
+      },
+
+      // Convert the freshly-uploaded row into the same Builder document the web owner flow creates.
+      // This remains an owner-scoped call; the server's extension route allow-list does not grant
+      // the marketer act-for document-import surface.
+      async importUploadedResume(serverId) {
+        return request("POST", "/api/profile/resumes/" + idPath(serverId) + "/doc/import");
       },
 
       // Upload the resume's file bytes (multipart) to the owner-scoped endpoint, with the

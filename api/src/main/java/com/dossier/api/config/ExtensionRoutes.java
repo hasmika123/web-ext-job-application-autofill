@@ -29,6 +29,9 @@ public final class ExtensionRoutes {
         rule("GET", "/api/profile/version"),
         rule("GET,POST", "/api/profile/resumes"),
         rule("PUT,DELETE", "/api/profile/resumes/[0-9]+"),
+        // The extension owns the resume it just uploaded; use the existing idempotent Builder import
+        // so organization-linked resumes have a document before a marketer opens them.
+        rule("POST", "/api/profile/resumes/[0-9]+/doc/import"),
         rule("GET,POST", "/api/profile/applications"),
         rule("PUT,DELETE", "/api/profile/applications/[0-9]+"),
         rule("POST", "/api/profile/applications/[0-9]+/attachment"),

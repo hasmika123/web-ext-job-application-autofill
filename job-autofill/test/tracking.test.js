@@ -119,6 +119,12 @@ function mockFetch(handler) {
   await pRes.pushResume({ serverId: 9, label: "Upd" });
   ok("pushResume existing -> PUT /{id}", fetchRes.calls[1].method === "PUT" && fetchRes.calls[1].path === "/api/profile/resumes/9");
 
+  /* ---- extension upload completion: create/file upload -> existing Builder import ---- */
+  const fetchImport = mockFetch(() => ({ status: 200, json: { resume: { id: 12 }, doc: { resumeId: 12 } } }));
+  const pImport = T.createKiwiplyProvider({ baseUrl: "https://api.test", fetch: fetchImport, tokenStore: T.memoryTokenStore({ access: "A" }) });
+  await pImport.importUploadedResume(12);
+  ok("importUploadedResume POSTs the owner Builder import route", fetchImport.calls[0].method === "POST" && fetchImport.calls[0].path === "/api/profile/resumes/12/doc/import");
+
   /* ---- deleteResume / logout ---- */
   const fetchDel = mockFetch(() => ({ status: 204 }));
   const pDel = T.createKiwiplyProvider({ baseUrl: "https://api.test", fetch: fetchDel, tokenStore: T.memoryTokenStore({ access: "A", refresh: "RDEL" }) });

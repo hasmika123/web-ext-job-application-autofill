@@ -27,6 +27,7 @@ class ExtensionRoutesTest {
         c("GET", "/api/profile/version"),
         c("GET", "/api/profile/resumes"),
         c("POST", "/api/profile/resumes"),
+        c("POST", "/api/profile/resumes/12/doc/import"),
         c("PUT", "/api/profile/resumes/12"),
         c("DELETE", "/api/profile/resumes/12"),
         c("POST", "/api/resumes/12/file"),
