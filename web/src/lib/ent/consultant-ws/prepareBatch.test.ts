@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ACK_TIMEOUT_MS,
   CONFIRM_TEXT,
+  CUSTOM_DOMAIN_PREPARE_NOTE,
   ITEM_LABEL,
   PREPARE_ACK_MESSAGE,
   PREPARE_BATCH_MESSAGE,
@@ -18,12 +19,23 @@ import {
   prepareBlock,
   prepareLabel,
   sendPrepareBatch,
+  isCustomTenantHost,
   skippedText,
   type PrepareItem,
 } from "./prepareBatch";
 
 const row = (over: Record<string, unknown> = {}) => ({ status: "NEW" as const, sourceUrl: "https://jobs.example.com/1", allowedActions: ["INTEREST", "REQUEST_INFO", "APPLIED"] as never[], ...over });
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+
+describe("custom-domain Prepare boundary", () => {
+  it("requires the organization build only on a customer-owned host", () => {
+    expect(isCustomTenantHost("careers.acme.com")).toBe(true);
+    expect(isCustomTenantHost("acme.kiwiply.com")).toBe(false);
+    expect(isCustomTenantHost("localhost")).toBe(false);
+    expect(isCustomTenantHost("acme.localhost")).toBe(false);
+    expect(CUSTOM_DOMAIN_PREPARE_NOTE).toMatch(/organization.*browser extension build/i);
+  });
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

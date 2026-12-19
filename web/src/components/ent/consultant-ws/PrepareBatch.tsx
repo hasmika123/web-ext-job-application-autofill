@@ -5,6 +5,7 @@ import { Button, ClipboardCheckIcon, Dialog, cn } from "@kiwiply/ui";
 import type { OppRow } from "@/lib/ent/consultant-ws/opportunities";
 import {
   CONFIRM_TEXT,
+  CUSTOM_DOMAIN_PREPARE_NOTE,
   ITEM_LABEL,
   PHONE_NOTE,
   POLL_MS,
@@ -17,6 +18,7 @@ import {
   prepareBlock,
   prepareLabel,
   reasonNote,
+  isCustomTenantHost,
   sendPrepareBatch,
   skippedText,
   type PrepareCreated,
@@ -344,6 +346,7 @@ export function PrepareConfirmDialog({ p, rows }: { p: PrepareUi; rows: readonly
 export function PrepareProgress({ p }: { p: PrepareUi }) {
   const run = p.run;
   if (!run) return null;
+  const customDomain = isCustomTenantHost();
   const { created } = run;
   const items = run.session?.items ?? created.jobs.map((j) => ({ matchId: j.matchId, url: j.url, title: j.title, company: j.company, state: "WAITING" as const, detail: null, applied: false, updatedAt: null }));
   const none = created.sessionId === null || created.jobs.length === 0;
@@ -371,7 +374,7 @@ export function PrepareProgress({ p }: { p: PrepareUi }) {
             <div role="alert" data-prepare-no-extension className="mt-2 rounded-lg border border-line bg-paper-2/60 p-3 text-[13px] text-ink">
               <p className="font-semibold">Extension not detected</p>
               <p className="mt-1 text-ink-soft">
-                Open this page in the browser where the browser extension is installed and connected to your organization, then try again. Or open the links one by one and use the extension on each job as usual.
+                {customDomain ? CUSTOM_DOMAIN_PREPARE_NOTE : "Open this page in the browser where the browser extension is installed and connected to your organization, then try again. Or open the links one by one and use the extension on each job as usual."}
               </p>
             </div>
           )}

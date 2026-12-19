@@ -5,6 +5,8 @@
  * site. Pure helpers, wire parsers, the BFF calls and the page-to-extension message live here; nothing touches React.
  */
 import type { OppRow } from "./opportunities";
+import { normalizeHost, platformHosts } from "@/lib/tenant-host";
+import { SITE_URL } from "@/lib/site";
 
 /* ── the contract ─────────────────────────────────────────────────────────────────────── */
 
@@ -21,6 +23,16 @@ export const CONFIRM_TEXT =
   "The browser extension opens each job in a new tab and fills it from your profile. Nothing is submitted for you: you review, fix anything missing and press Submit yourself.";
 
 export const PHONE_NOTE = "Preparing several openings at once works on a desktop browser with the browser extension. On this device, open the links one by one.";
+/** The standard store build cannot receive page messages from a customer-owned custom domain. */
+export const CUSTOM_DOMAIN_PREPARE_NOTE = "This organization uses a custom domain. The standard Kiwiply extension cannot connect here; install your organization's browser extension build, or open each job link and use the extension manually.";
+
+/** True for a resolved customer-owned domain, not a Kiwiply tenant, platform host, or local demo host. */
+export function isCustomTenantHost(host: string = typeof window !== "undefined" ? window.location.hostname : ""): boolean {
+  const h = normalizeHost(host);
+  if (!h || h.endsWith(".localhost") || platformHosts().has(h)) return false;
+  const platformRoot = normalizeHost(new URL(SITE_URL).host);
+  return h !== platformRoot && !h.endsWith(`.${platformRoot}`);
+}
 
 export interface PrepareStatus {
   enabled: boolean;

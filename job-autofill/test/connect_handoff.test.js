@@ -281,6 +281,13 @@ const PROD_MATCHES = ["https://kiwiply.com/*", "https://www.kiwiply.com/*", "htt
     const wild = boot(["https://*.acme.com/*"]);
     const viaWildcard = await relay(wild.internal, custom);
     ok("A6 relay: a wildcard entry never lets a page connect", viaWildcard === null, JSON.stringify(viaWildcard));
+
+    const prepare = (extra) => Object.assign({ type: "KIWIPLY_PREPARE_BATCH", version: 1, sessionId: "sess_abc123", orgId: 7, jobs: [{ matchId: 1, url: "https://jobs.lever.co/acme/1", title: "t", company: "c" }] }, extra || {});
+    const brandedBatch = boot(["https://careers.acme.com/*"], { batch: true });
+    const directPrepare = await connect2(brandedBatch.listener, "https://careers.acme.com", prepare());
+    ok("A6 prepare: an exactly-listed custom domain reaches the direct origin gate", directPrepare && directPrepare.type === "KIWIPLY_PREPARE_ACK" && directPrepare.reason === "not-connected", JSON.stringify(directPrepare));
+    const relayedPrepare = await relay(brandedBatch.internal, { tab: { id: 7 }, url: "https://careers.acme.com/w/consultant/openings" }, prepare());
+    ok("A6 prepare: an exactly-listed custom domain reaches the relay origin gate", relayedPrepare && relayedPrepare.type === "KIWIPLY_PREPARE_ACK" && relayedPrepare.reason === "not-connected", JSON.stringify(relayedPrepare));
   }
 
   console.log(`[connect_handoff] ${pass} passed, ${fail} failed`);
