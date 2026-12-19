@@ -14,6 +14,7 @@ import {
   Menu,
   MoreVerticalIcon,
   PlayIcon,
+  SparklesIcon,
   SideSheet,
   Skeleton,
   Textarea,
@@ -35,6 +36,7 @@ import {
   elapsedMinutes,
   fetchPrep,
   fetchSession,
+  generateAiPlan,
   nextLabel,
   nextWhen,
   saveSession,
@@ -46,6 +48,7 @@ import {
   withChecked,
   type CheckItem,
   type Fetched,
+  type AiPlanResponse,
   type NextInterview,
   type PrepModule,
   type PrepView,
@@ -55,8 +58,8 @@ import {
 
 /**
  * Consultant Interview Prep (design/enterprise-consultant/interview-prep.webp): one call to `GET /api/orgs/{orgId}/me-workspace/interview-prep`
- * draws the page for the signed-in consultant's OWN practice history and checklist. There is no AI scoring yet: Start Practice opens a
- * short fixed question list the consultant scores themselves, and saving records a real session. The module catalog is static default
+ * draws the page for the signed-in consultant's OWN practice history and checklist. AI preparation is a separate, consented private plan;
+ * Start Practice still opens a short fixed question list the consultant scores themselves, and saving records a real session. The module catalog is static default
  * content from the API (it moves to admin configuration later). Research links to Interviews; nothing is fetched from outside.
  */
 
@@ -336,6 +339,94 @@ function PracticeSheet({ module, next, orgId, onClose, onSaved }: { module: Prep
   );
 }
 
+function AiPrepCard({ next, onOpen }: { next: NextInterview | null; onOpen: () => void }) {
+  if (!next) return null;
+  const target = nextLabel(next);
+  return (
+    <Card id="ai-interview-prep" title="Private AI interview prep" icon={SparklesIcon}>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[13.5px] leading-snug text-ink-soft">
+            Build a focused plan for {target || "your next interview"}. It uses only the requirement and your approved resume, and stays private to you.
+          </p>
+          <p className="mt-1 text-[12px] text-muted">No company research fetches, voice recording, or AI scoring of your answers.</p>
+        </div>
+        <button type="button" data-action="open-ai-prep" onClick={onOpen} className={cn(primaryBtn, "flex-none")}>
+          <SparklesIcon size={16} />
+          Prepare with AI
+        </button>
+      </div>
+    </Card>
+  );
+}
+
+function PlanList({ title, items }: { title: string; items: string[] }) {
+  return (
+    <section>
+      <h3 className="text-[14px] font-bold text-ink">{title}</h3>
+      {items.length === 0 ? <p className="mt-1 text-[13px] text-muted">No grounded suggestions were returned.</p> : <ul className="mt-1.5 list-disc space-y-1 pl-5 text-[13.5px] leading-snug text-ink-soft">{items.map((item) => <li key={item}>{item}</li>)}</ul>}
+    </section>
+  );
+}
+
+function AiPrepSheet({ orgId, next, onClose }: { orgId: number; next: NextInterview; onClose: () => void }) {
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<AiPlanResponse | null>(null);
+  const target = nextLabel(next);
+
+  const generate = async () => {
+    if (busy || !consent) return;
+    setBusy(true);
+    setError("");
+    const res = await generateAiPlan(orgId, next.interviewId, `prep-${next.interviewId}-${Date.now()}`);
+    setBusy(false);
+    if (res.ok && res.value) setResult(res.value);
+    else setError(res.message ?? "The plan could not be generated. Nothing has changed.");
+  };
+
+  return (
+    <SideSheet
+      id="ai-prep-sheet"
+      side="right"
+      mode="overlay"
+      width={560}
+      open
+      title="Private AI interview prep"
+      description={target ? `For ${target}` : "For your next interview"}
+      icon={<SparklesIcon size={20} />}
+      onClose={onClose}
+      footer={result ? <button type="button" onClick={onClose} className={reviewBtn}>Close</button> : <div className="flex flex-wrap items-center justify-end gap-2"><button type="button" onClick={onClose} className={reviewBtn}>Cancel</button><button type="button" disabled={busy || !consent} onClick={() => void generate()} className={primaryBtn}>{busy ? "Generating..." : "Generate private plan"}</button></div>}
+    >
+      {result ? (
+        <div className="space-y-5" data-ai-plan>
+          <p className="rounded-xl border border-line bg-accent-soft/50 p-3 text-[13px] leading-snug text-ink-soft">This plan was generated from the held requirement and approved resume text. It is stored under your account and is not available to organization readers.</p>
+          <PlanList title="Focus areas" items={result.plan.focus} />
+          <section>
+            <h3 className="text-[14px] font-bold text-ink">Questions to rehearse</h3>
+            <ol className="mt-2 space-y-3">
+              {result.plan.questions.map((q, i) => <li key={`${q.q}-${i}`} className="rounded-xl border border-line p-3"><p className="text-[13.5px] font-semibold leading-snug text-ink">{i + 1}. {q.q}</p><p className="mt-1 text-[12.5px] text-ink-soft">Why: {q.why}</p><p className="mt-1 text-[12.5px] text-muted">STAR hint: {q.starHint}</p></li>)}
+            </ol>
+          </section>
+          <PlanList title="Stories to prepare" items={result.plan.storiesToPrepare} />
+          <PlanList title="Red flags to avoid" items={result.plan.redFlagsToAvoid} />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <p className="rounded-xl border border-line bg-accent-soft/50 p-3 text-[13px] leading-snug text-ink-soft">Kiwiply will send the requirement text and your approved resume text to the configured AI provider to produce focus areas, likely questions, STAR hints, stories to prepare, and red flags to avoid. It will not fetch company information or score your answers.</p>
+          <label className="flex items-start gap-2.5 rounded-xl border border-line p-3 text-[13.5px] leading-snug text-ink">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 flex-none accent-[var(--brand-600)]" />
+            <span>I consent to sending those two text sources to the AI provider for this private preparation plan.</span>
+          </label>
+          <p className="text-[12px] text-muted">Your organization&apos;s license and AI allowance are checked before anything is sent. The plan is saved only to your account.</p>
+          <p role="alert" data-ai-error className={cn("text-[13px] font-medium text-v2-coral-ink", !error && "sr-only")}>{error}</p>
+        </div>
+      )}
+    </SideSheet>
+  );
+}
+
 /* ── the review sheet ───────────────────────────────────────────────────────────────── */
 
 function ReviewSheet({ row, state, onClose, onRetry }: { row: SessionRow; state: Fetched<SessionDetail> | null; onClose: () => void; onRetry: () => void }) {
@@ -475,6 +566,7 @@ export default function ConsultantInterviewPrepPage({ orgId }: InterviewPrepPage
   const router = useRouter();
   const { view, status, reload, setView } = useWorkspaceData(useCallback(() => fetchPrep(orgId), [orgId]));
   const [practice, setPractice] = useState<PrepModule | null>(null);
+  const [aiPrep, setAiPrep] = useState(false);
   const [review, setReview] = useState<ReviewState>(null);
   const [banner, setBanner] = useState("");
   const [checkNotice, setCheckNotice] = useState("");
@@ -549,6 +641,7 @@ export default function ConsultantInterviewPrepPage({ orgId }: InterviewPrepPage
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 sm:gap-5">
             {view ? (
               <>
+                <AiPrepCard next={view.next} onOpen={() => setAiPrep(true)} />
                 <Modules view={view} onPractice={setPractice} />
                 <History view={view} onReview={openReview} onAgain={again} />
                 <Checklist items={view.checklist} notice={checkNotice} undo={undo} onToggle={toggle} onUndo={undoLast} />
@@ -578,6 +671,7 @@ export default function ConsultantInterviewPrepPage({ orgId }: InterviewPrepPage
           }}
         />
       ) : null}
+      {aiPrep && view?.next ? <AiPrepSheet orgId={orgId} next={view.next} onClose={() => setAiPrep(false)} /> : null}
       {review ? <ReviewSheet row={review.row} state={review.result} onClose={() => setReview(null)} onRetry={() => openReview(review.row)} /> : null}
     </div>
   );

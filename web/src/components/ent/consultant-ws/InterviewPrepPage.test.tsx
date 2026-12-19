@@ -57,6 +57,23 @@ beforeEach(() => {
       const method = init.method ?? "GET";
       calls.push({ method, url, body: init.body as string | undefined });
       const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+      if (method === "POST" && /ai-plan\/\d+$/.test(url)) {
+        return json(
+          writeStatus === 200
+            ? {
+                interviewId: 9,
+                generatedAt: new Date(NOW).toISOString(),
+                plan: {
+                  focus: ["Spring transaction boundaries"],
+                  questions: [{ q: "Tell me about a failure.", why: "Tests ownership.", star_hint: "Name the result." }],
+                  stories_to_prepare: ["A recovery"],
+                  red_flags_to_avoid: ["Blaming others"],
+                },
+              }
+            : writeBody,
+          writeStatus,
+        );
+      }
       if (method === "POST") return json(writeStatus === 200 ? { ...detail, session: { ...detail.session, id: 3, title: "Saved one", score: 70 } } : writeBody, writeStatus);
       if (method === "PUT") return json(writeBody, writeStatus);
       if (/sessions\/\d+$/.test(url)) return json(detail);
@@ -95,6 +112,37 @@ describe("InterviewPrepPage", () => {
     current = page({ tiles: { upcoming: tile(0), score: tile(null, { unit: "POINTS" }), sets: tile(1), weak: tile(0) }, history: [], weakKinds: [], next: null });
     await mount();
     expect(document.querySelector("[data-practice-score]")!.textContent).toBe("No practice sessions yet");
+  });
+
+  it("requires consent, sends the next interview id, and renders the private AI plan", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Prepare with AI" }));
+    const generate = screen.getByRole("button", { name: "Generate private plan" }) as HTMLButtonElement;
+    expect(generate.disabled).toBe(true);
+    fireEvent.click(document.querySelector("#ai-prep-sheet input[type='checkbox']") as HTMLElement);
+    expect(generate.disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(generate);
+    });
+
+    const post = calls.find((c) => c.url.endsWith("/interview-prep/ai-plan/9"))!;
+    expect(post.method).toBe("POST");
+    expect(JSON.parse(post.body!)).toEqual({ consent: true, attemptId: expect.stringMatching(/^prep-9-/) });
+    expect(screen.getByText("Spring transaction boundaries")).toBeTruthy();
+    expect(screen.getByText(/not available to organization readers/)).toBeTruthy();
+  });
+
+  it("keeps the AI sheet open and shows a license refusal", async () => {
+    writeStatus = 402;
+    writeBody = { error: "Interview AI preparation is not included in this organization license." };
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Prepare with AI" }));
+    fireEvent.click(document.querySelector("#ai-prep-sheet input[type='checkbox']") as HTMLElement);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Generate private plan" }));
+    });
+    expect(screen.getByRole("alert").textContent).toContain("not included");
+    expect(screen.getByRole("button", { name: "Generate private plan" })).toBeTruthy();
   });
 
   it("Start Practice opens the self-score sheet, says there is no AI scoring yet and saves a real session", async () => {

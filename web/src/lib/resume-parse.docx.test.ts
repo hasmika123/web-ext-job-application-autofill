@@ -26,6 +26,7 @@ async function makeDocxWithHeader(): Promise<File> {
         <Default Extension="xml" ContentType="application/xml"/>
         <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
         <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
+        <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
       </Types>`,
   );
   zip.file(
@@ -38,6 +39,7 @@ async function makeDocxWithHeader(): Promise<File> {
     "word/_rels/document.xml.rels",
     `<Relationships xmlns="${REL_NS}">
       <Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
+      <Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
     </Relationships>`,
   );
   zip.file(
@@ -47,7 +49,8 @@ async function makeDocxWithHeader(): Promise<File> {
         ${paragraph("EXPERIENCE")}
         ${paragraph("Software Engineer, Acme Corp")}
         ${paragraph("Built reliable systems.")}
-        <w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/></w:sectPr>
+        <w:p><w:r><w:txbxContent>${paragraph("Text Box Skill: Kotlin")}</w:txbxContent></w:r></w:p>
+        <w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/><w:footerReference w:type="default" r:id="rIdFooter"/></w:sectPr>
       </w:body>
     </w:document>`,
   );
@@ -58,6 +61,7 @@ async function makeDocxWithHeader(): Promise<File> {
       ${paragraph("ada@example.test | +1 (415) 555-0199")}
     </w:hdr>`,
   );
+  zip.file("word/footer1.xml", `<w:ftr xmlns:w="${WORD_NS}">${paragraph("ada.example.test/portfolio")}</w:ftr>`);
 
   const bytes = await zip.generateAsync({ type: "arraybuffer" });
   const file = new File([bytes], "header-resume.docx", {
@@ -82,5 +86,7 @@ describe("local DOCX resume parsing", () => {
       phone: "+1 (415) 555-0199",
     });
     expect(parsed.rawText).toContain("Software Engineer, Acme Corp");
+    expect(parsed.rawText).toContain("ada.example.test/portfolio");
+    expect(parsed.rawText).toContain("Text Box Skill: Kotlin");
   });
 });

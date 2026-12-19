@@ -42,6 +42,8 @@ public enum AiTask {
     COVER("cover"),
     /** Translate a built resume into another language (R7; Pro). */
     TRANSLATE("translate"),
+    /** Generate a private, text-only interview preparation plan from a requirement and resume. */
+    PREP("prep"),
     /** The admin "Test connection" call (I1.10): a 16-token ping, ledgered as {@code probe}; never reachable from the wire. */
     PROBE("probe");
 
@@ -56,13 +58,13 @@ public enum AiTask {
     }
 
     /** The task a request names; {@link #DRAFT} for anything absent or unknown. PARSE, MATCH, FIT,
-     *  TAILOR, JOBS, INBOX and the Resume Builder tasks (REWRITE, SUMMARY, SUGGEST, COVER, TRANSLATE) are
+     *  TAILOR, JOBS, INBOX, PREP and the Resume Builder tasks (REWRITE, SUMMARY, SUGGEST, COVER, TRANSLATE) are
      *  not reachable this way — they have their own endpoints or none. */
     public static AiTask fromWire(String value) {
         if (value == null) return DRAFT;
         String v = value.trim().toLowerCase(Locale.ROOT);
         for (AiTask t : values()) {
-            if (t != PROBE && t != PARSE && t != MATCH && t != FIT && t != TAILOR && t != JOBS && t != INBOX && !t.isResumeBuilder() && t.wire.equals(v)) return t;
+            if (t != PROBE && t != PARSE && t != MATCH && t != FIT && t != TAILOR && t != JOBS && t != INBOX && t != PREP && !t.isResumeBuilder() && t.wire.equals(v)) return t;
         }
         return DRAFT;
     }

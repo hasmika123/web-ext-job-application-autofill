@@ -106,6 +106,7 @@
     <include file="config/liquibase/changelog/20261103060000_ent_cws_matches.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261103070000_ent_cws_interviews.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261103080000_ent_cws_interview_prep.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261219010000_interview_prep_ai.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261103100000_ent_cws_submissions.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261103110000_ent_cws_opportunities.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261103120000_ent_cws_tasks_v2.xml" relativeToChangelogFile="false"/>

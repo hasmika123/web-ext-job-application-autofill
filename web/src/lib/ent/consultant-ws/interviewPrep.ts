@@ -72,6 +72,25 @@ export interface SessionDetail {
   answers: AnswerRow[];
 }
 
+export interface AiQuestion {
+  q: string;
+  why: string;
+  starHint: string;
+}
+
+export interface AiPlan {
+  focus: string[];
+  questions: AiQuestion[];
+  storiesToPrepare: string[];
+  redFlagsToAvoid: string[];
+}
+
+export interface AiPlanResponse {
+  interviewId: number;
+  generatedAt: string;
+  plan: AiPlan;
+}
+
 export interface PrepView {
   orgId: number;
   generatedAt: string;
@@ -164,6 +183,21 @@ export function parseSessionDetail(body: unknown): SessionDetail | null {
     session,
     notes: strOrNull(body.notes),
     answers: rows(body.answers, (o) => (typeof o.question === "string" ? { position: num(o.position), question: o.question, score: pct(num(o.score)) } : null)),
+  };
+}
+
+export function parseAiPlanResponse(body: unknown): AiPlanResponse | null {
+  if (!isObj(body) || typeof body.interviewId !== "number" || !isObj(body.plan)) return null;
+  const p = body.plan;
+  const questions = rows(p.questions, (o) =>
+    typeof o.q === "string" && typeof o.why === "string" && typeof o.star_hint === "string" ? { q: o.q, why: o.why, starHint: o.star_hint } : null,
+  );
+  if (!Array.isArray(p.focus) || !Array.isArray(p.questions) || !Array.isArray(p.stories_to_prepare) || !Array.isArray(p.red_flags_to_avoid)) return null;
+  const strings = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
+  return {
+    interviewId: body.interviewId,
+    generatedAt: typeof body.generatedAt === "string" ? body.generatedAt : "",
+    plan: { focus: strings(p.focus), questions, storiesToPrepare: strings(p.stories_to_prepare), redFlagsToAvoid: strings(p.red_flags_to_avoid) },
   };
 }
 
@@ -311,3 +345,6 @@ export const saveSession = (orgId: number | string, input: SessionInput) =>
   write(`${base(orgId)}/sessions`, "POST", { moduleKey: input.moduleKey, durationMinutes: input.durationMinutes, ...(input.notes.trim() ? { notes: input.notes.trim() } : {}), answers: input.answers }, parseSessionDetail);
 
 export const setChecked = (orgId: number | string, key: string, checked: boolean) => write(`${base(orgId)}/checklist/${encodeURIComponent(key)}`, "PUT", { checked });
+
+export const generateAiPlan = (orgId: number | string, interviewId: number, attemptId: string) =>
+  write(`${base(orgId)}/ai-plan/${interviewId}`, "POST", { consent: true, attemptId }, parseAiPlanResponse);

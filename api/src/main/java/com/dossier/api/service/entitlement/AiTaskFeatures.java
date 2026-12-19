@@ -18,6 +18,7 @@ public final class AiTaskFeatures {
             case TAILOR -> FeatureKeys.AI_RESUME_TAILORING;
             case INBOX -> FeatureKeys.INBOX_MONITORING;
             case REWRITE, SUMMARY, SUGGEST, COVER, TRANSLATE -> FeatureKeys.BUILDER_AI;
+            case PREP -> FeatureKeys.INTERVIEW_AI_PREP;
             case PROBE -> null;
         };
     }

@@ -126,9 +126,14 @@ public final class StubAiProvider implements AiProvider {
             case SUMMARY -> summary(prompt, sensitive);
             case SUGGEST -> suggest(prompt);
             case INBOX -> "{\"results\":[]}";
+            case PREP -> prepPlan();
             case PROBE -> "OK";
             case COVER, TRANSLATE -> "{}";
         };
+    }
+
+    private static String prepPlan() {
+        return "{\"focus\":[\"Connect your experience to the stated requirements\"],\"questions\":[{\"q\":\"Which experience best demonstrates the required skills?\",\"why\":\"It tests direct evidence from the supplied resume.\",\"star_hint\":\"Use one situation, your action, and a measurable result.\"}],\"stories_to_prepare\":[\"One relevant project with a clear outcome\"],\"red_flags_to_avoid\":[\"Claims that are not supported by the supplied resume\"]}";
     }
 
     /** The LAST option under "Options (choose ONE):" - deterministic, and not the first, so a lazy default is visible. */

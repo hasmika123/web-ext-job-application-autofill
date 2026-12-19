@@ -10,16 +10,16 @@ const isKey = (v: string): boolean => /^[a-z0-9-]{1,40}$/.test(v);
 const notFound = () => Response.json({ error: "Not found." }, { status: 404 });
 
 export async function prepCall(
-  params: Promise<{ orgId: string; sessionId?: string; itemKey?: string }>,
+  params: Promise<{ orgId: string; sessionId?: string; itemKey?: string; interviewId?: string }>,
   suffix: string,
   init: RequestInit = {},
   request?: Request,
 ): Promise<Response> {
-  const { orgId, sessionId, itemKey } = await params;
-  if (!isId(orgId) || (sessionId !== undefined && !isId(sessionId)) || (itemKey !== undefined && !isKey(itemKey))) return notFound();
+  const { orgId, sessionId, itemKey, interviewId } = await params;
+  if (!isId(orgId) || (sessionId !== undefined && !isId(sessionId)) || (interviewId !== undefined && !isId(interviewId)) || (itemKey !== undefined && !isKey(itemKey))) return notFound();
   let body: string | undefined;
   if (request) body = JSON.stringify((await readObject(request)) ?? {});
-  const tail = sessionId !== undefined ? `/sessions/${sessionId}` : itemKey !== undefined ? `/checklist/${itemKey}` : suffix;
+  const tail = sessionId !== undefined ? `/sessions/${sessionId}` : interviewId !== undefined ? `/ai-plan/${interviewId}` : itemKey !== undefined ? `/checklist/${itemKey}` : suffix;
   const path = `/api/orgs/${orgId}/me-workspace/interview-prep${tail}`;
   return forward(path, {
     ...init,

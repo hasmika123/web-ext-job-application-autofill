@@ -9,6 +9,7 @@
  */
 import {
   extractWordXmlText,
+  extractWordTextBoxText,
   heuristicStructure,
   parseBio,
   reconstructPdfText,
@@ -88,17 +89,20 @@ async function extractDocx(file: File): Promise<string> {
   const result = await mammoth.extractRawText({ arrayBuffer });
   const body = (result.value || "").trim();
   const zip = await JSZip.loadAsync(arrayBuffer);
-  const headerPaths = Object.keys(zip.files)
-    .filter((path) => /^word\/header\d+\.xml$/i.test(path))
+  const partPaths = Object.keys(zip.files)
+    .filter((path) => /^word\/(?:header|footer)\d+\.xml$/i.test(path))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const headers: string[] = [];
-  for (const path of headerPaths) {
+  const parts: string[] = [];
+  for (const path of partPaths) {
     const entry = zip.file(path);
     if (!entry) continue;
     const text = extractWordXmlText(await entry.async("text"));
-    if (text && !headers.includes(text)) headers.push(text);
+    if (text && !parts.includes(text)) parts.push(text);
   }
-  return [headers.join("\n"), body].filter(Boolean).join("\n\n").trim();
+  const document = zip.file("word/document.xml");
+  const textBoxes = document ? extractWordTextBoxText(await document.async("text")) : "";
+  if (textBoxes && !parts.includes(textBoxes)) parts.push(textBoxes);
+  return [parts.join("\n"), body].filter(Boolean).join("\n\n").trim();
 }
 
 /** Extract plain text from a resume file (PDF / DOCX / TXT), in the browser. */

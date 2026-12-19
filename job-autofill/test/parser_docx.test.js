@@ -20,20 +20,24 @@ async function makeDocx() {
     <Default Extension="xml" ContentType="application/xml"/>
     <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
     <Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>
+    <Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>
   </Types>`);
   zip.file("_rels/.rels", `<Relationships xmlns="${REL_NS}">
     <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
   </Relationships>`);
   zip.file("word/_rels/document.xml.rels", `<Relationships xmlns="${REL_NS}">
     <Relationship Id="rIdHeader" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>
+    <Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>
   </Relationships>`);
   zip.file("word/document.xml", `<w:document xmlns:w="${WORD_NS}" xmlns:r="${REL_NS}"><w:body>
     ${paragraph("EXPERIENCE")}${paragraph("Software Engineer, Acme Corp")}
-    <w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/></w:sectPr>
+    <w:p><w:r><w:txbxContent>${paragraph("Text Box Skill: Kotlin")}</w:txbxContent></w:r></w:p>
+    <w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/><w:footerReference w:type="default" r:id="rIdFooter"/></w:sectPr>
   </w:body></w:document>`);
   zip.file("word/header1.xml", `<w:hdr xmlns:w="${WORD_NS}">
     ${paragraph("Ada Lovelace")}${paragraph("ada@example.test | +1 (415) 555-0199")}
   </w:hdr>`);
+  zip.file("word/footer1.xml", `<w:ftr xmlns:w="${WORD_NS}">${paragraph("ada.example.test/portfolio")}</w:ftr>`);
   const bytes = await zip.generateAsync({ type: "nodebuffer" });
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
 }
@@ -55,6 +59,8 @@ async function run() {
   ok("extension: header email reaches bio", bio.email === "ada@example.test", JSON.stringify(bio));
   ok("extension: header phone reaches bio", bio.phone === "+1 (415) 555-0199", JSON.stringify(bio));
   ok("extension: body text remains present", text.includes("Software Engineer, Acme Corp"), text);
+  ok("extension: footer text reaches raw text", text.includes("ada.example.test/portfolio"), text);
+  ok("extension: text box text reaches raw text", text.includes("Text Box Skill: Kotlin"), text);
 }
 
 run().then(() => {

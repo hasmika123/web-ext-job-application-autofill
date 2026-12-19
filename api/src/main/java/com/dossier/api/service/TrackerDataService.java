@@ -8,6 +8,7 @@ import com.dossier.api.domain.enumeration.ApplicationStatus;
 import com.dossier.api.repository.ApplicationEventRepository;
 import com.dossier.api.repository.ApplicationNoteRepository;
 import com.dossier.api.repository.InterviewRepository;
+import com.dossier.api.repository.InterviewPrepPlanRepository;
 import com.dossier.api.repository.ApplicationRepository;
 import com.dossier.api.service.dto.ApplicationDTO;
 import com.dossier.api.service.dto.ChangeActorDTO;
@@ -34,6 +35,7 @@ public class TrackerDataService {
     private final ApplicationEventRepository events;
     private final ApplicationNoteRepository notes;
     private final InterviewRepository interviews;
+    private final InterviewPrepPlanRepository interviewPrepPlans;
     private final ApplicationEventService eventService;
     private final ApplicationRepository applications;
     private final ChangeActors actors;
@@ -42,6 +44,7 @@ public class TrackerDataService {
         ApplicationEventRepository events,
         ApplicationNoteRepository notes,
         InterviewRepository interviews,
+        InterviewPrepPlanRepository interviewPrepPlans,
         ApplicationEventService eventService,
         ApplicationRepository applications,
         ChangeActors actors
@@ -49,6 +52,7 @@ public class TrackerDataService {
         this.events = events;
         this.notes = notes;
         this.interviews = interviews;
+        this.interviewPrepPlans = interviewPrepPlans;
         this.eventService = eventService;
         this.applications = applications;
         this.actors = actors;
@@ -58,6 +62,7 @@ public class TrackerDataService {
     @Transactional
     public void deleteAllForUser(Long userId) {
         interviews.deleteByUser(userId);
+        interviewPrepPlans.deleteByUserId(userId);
         notes.deleteByUser(userId);
         events.deleteByUser(userId);
     }

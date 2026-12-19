@@ -1,0 +1,37 @@
+[
+  {
+    "id": "single-column-core",
+    "text": "Ada Lovelace\nada@example.test | +1 (415) 555-0199 | San Francisco, CA\n\nSummary\nBackend engineer who builds reliable services.\n\nSkills\nPython, React, PostgreSQL\n\nExperience\nSoftware Engineer, Acme Corp  San Francisco, CA  Jan 2021 - Present\n- Built reliable services\n- Reduced latency\n\nEducation\nB.S. Computer Science, University of Cambridge  2018\n\nLanguages\nEnglish (Fluent)\n\nProjects\nOpen Source Monitor\n- Built a monitoring tool",
+    "expect": {
+      "summaryContains": "reliable services",
+      "skills": ["Python", "React", "PostgreSQL"],
+      "experience": [{ "company": "Acme Corp", "title": "Software Engineer", "current": true, "minBullets": 2 }],
+      "educationSchoolContains": "Cambridge",
+      "languages": ["English"],
+      "project": "Open Source Monitor",
+      "bio": { "firstName": "Ada", "lastName": "Lovelace", "email": "ada@example.test", "state": "California" }
+    }
+  },
+  {
+    "id": "stacked-and-table-fields",
+    "text": "Jordan Kim\njordan@example.test\n\nTECHNICAL SKILLS\nLanguages: Java, SQL, Go\nTools: Docker, Kubernetes\n\nWORK EXPERIENCE\nGoogle\nSenior Software Engineer\nJan 2021 - Present\n- Designed platform services\nMeta\nSoftware Engineer\n2018 - 2020\n- Shipped product features\n\nEDUCATION\nStanford University\nM.S. Computer Science\n2020",
+    "expect": {
+      "skills": ["Java", "SQL", "Go", "Docker", "Kubernetes"],
+      "experience": [
+        { "company": "Google", "title": "Senior Software Engineer", "current": true },
+        { "company": "Meta", "title": "Software Engineer", "current": false }
+      ],
+      "educationSchoolContains": "Stanford"
+    }
+  },
+  {
+    "id": "docx-structural-parts",
+    "text": "Ada Lovelace\nada@example.test\n\nEXPERIENCE\nSoftware Engineer, Acme Corp  2021 - Present\n- Built systems\n\nSKILLS\nText Box Skill: Kotlin\n\nCERTIFICATIONS\nCloud Practitioner",
+    "expect": {
+      "skills": ["Kotlin"],
+      "experience": [{ "company": "Acme Corp", "title": "Software Engineer", "current": true }],
+      "certification": "Cloud Practitioner",
+      "bio": { "email": "ada@example.test" }
+    }
+  }
+]

@@ -1,6 +1,7 @@
 package com.dossier.api.service.ent.consultantws;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.List;
 
@@ -54,4 +55,17 @@ public final class InterviewPrepDTO {
     public record CheckRequest(Boolean checked) {}
 
     public record CheckResponse(String key, boolean checked, Instant checkedAt) {}
+
+    public record AiPlanRequest(Boolean consent, String attemptId) {}
+
+    public record AiQuestion(String q, String why, @JsonProperty("star_hint") String starHint) {}
+
+    public record AiPlan(
+        List<String> focus,
+        List<AiQuestion> questions,
+        @JsonProperty("stories_to_prepare") List<String> storiesToPrepare,
+        @JsonProperty("red_flags_to_avoid") List<String> redFlagsToAvoid
+    ) {}
+
+    public record AiPlanResponse(long interviewId, Instant generatedAt, AiPlan plan) {}
 }

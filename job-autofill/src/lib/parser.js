@@ -56,17 +56,22 @@
     const JSZip = globalThis.JSZip;
     if (!JSZip) throw new Error("DOCX ZIP support not loaded.");
     const zip = await JSZip.loadAsync(buf);
-    const headerPaths = Object.keys(zip.files)
-      .filter((path) => /^word\/header\d+\.xml$/i.test(path))
+    const partPaths = Object.keys(zip.files)
+      .filter((path) => /^word\/(?:header|footer)\d+\.xml$/i.test(path))
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-    const headers = [];
-    for (const path of headerPaths) {
+    const parts = [];
+    for (const path of partPaths) {
       const entry = zip.file(path);
       if (!entry) continue;
       const text = JAF.parserCore.extractWordXmlText(await entry.async("text"));
-      if (text && !headers.includes(text)) headers.push(text);
+      if (text && !parts.includes(text)) parts.push(text);
     }
-    return [headers.join("\n"), body].filter(Boolean).join("\n\n").trim();
+    const document = zip.file("word/document.xml");
+    const textBoxes = document
+      ? JAF.parserCore.extractWordTextBoxText(await document.async("text"))
+      : "";
+    if (textBoxes && !parts.includes(textBoxes)) parts.push(textBoxes);
+    return [parts.join("\n"), body].filter(Boolean).join("\n\n").trim();
   }
 
   // Structuring is delegated to the shared core module.

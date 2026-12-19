@@ -609,8 +609,8 @@
     return bio;
   }
 
-  // DOCX headers are separate XML parts, not part of word/document.xml. Extract the
-  // visible Word text from one header part without pulling a DOM or ZIP dependency into
+  // DOCX headers and footers are separate XML parts, not part of word/document.xml. Extract the
+  // visible Word text from one part without pulling a DOM or ZIP dependency into
   // this shared, pure module. The caller is responsible for opening the DOCX ZIP.
   function extractWordXmlText(xml) {
     const source = String(xml == null ? "" : xml);
@@ -642,6 +642,22 @@
     }
     flush();
     return lines.join("\n");
+  }
+
+  // Text boxes in the main document are nested below w:txbxContent and may be omitted by
+  // the high-level DOCX reader. Only inspect those fragments so the caller can keep the
+  // normal body extraction without duplicating every body paragraph.
+  function extractWordTextBoxText(xml) {
+    const source = String(xml == null ? "" : xml);
+    if (!source) return "";
+    const parts = [];
+    const re = /<w:txbxContent(?:\s[^>]*)?>([\s\S]*?)<\/w:txbxContent>/gi;
+    let match;
+    while ((match = re.exec(source))) {
+      const text = extractWordXmlText(match[1]);
+      if (text && !parts.includes(text)) parts.push(text);
+    }
+    return parts.join("\n");
   }
 
   // --- PDF layout reconstruction (column-aware) ----------------------------
@@ -834,5 +850,5 @@
     return words < 30; // too little real prose to be a resume
   }
 
-  return { heuristicStructure, parseBio, splitSkills, extractWordXmlText, reconstructPdfText, cleanForLlm, looksGarbled };
+  return { heuristicStructure, parseBio, splitSkills, extractWordXmlText, extractWordTextBoxText, reconstructPdfText, cleanForLlm, looksGarbled };
 });

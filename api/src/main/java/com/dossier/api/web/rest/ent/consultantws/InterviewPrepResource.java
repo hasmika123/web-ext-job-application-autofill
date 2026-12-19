@@ -2,6 +2,7 @@ package com.dossier.api.web.rest.ent.consultantws;
 
 import com.dossier.api.service.ent.consultantws.InterviewPrepDTO;
 import com.dossier.api.service.ent.consultantws.InterviewPrepService;
+import com.dossier.api.service.ent.consultantws.InterviewPrepAiService;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.web.rest.org.OrgPermissionRequired;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class InterviewPrepResource {
 
     private final InterviewPrepService service;
+    private final InterviewPrepAiService ai;
 
-    public InterviewPrepResource(InterviewPrepService service) {
+    public InterviewPrepResource(InterviewPrepService service, InterviewPrepAiService ai) {
         this.service = service;
+        this.ai = ai;
     }
 
     @Operation(summary = "Interview Prep page", description = "Tiles, the preparation modules (static default content), the practice history and the before-interview checklist, all for the caller's own consultant record.")
@@ -63,5 +66,19 @@ public class InterviewPrepResource {
         @RequestBody(required = false) InterviewPrepDTO.CheckRequest body
     ) {
         return service.setCheck(me, itemKey, body == null ? null : body.checked());
+    }
+
+    @Operation(
+        summary = "Generate private AI interview preparation",
+        description = "The consultant explicitly consents to send the next scheduled interview's requirement text and approved resume text to the routed PREP task. The resulting plan is stored only under the consultant's personal account; it is never an organization read."
+    )
+    @PostMapping("/ai-plan/{interviewId}")
+    @OrgPermissionRequired
+    public InterviewPrepDTO.AiPlanResponse aiPlan(
+        @RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me,
+        @PathVariable long interviewId,
+        @RequestBody(required = false) InterviewPrepDTO.AiPlanRequest body
+    ) {
+        return ai.generate(me, interviewId, body);
     }
 }

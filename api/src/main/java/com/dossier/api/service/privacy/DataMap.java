@@ -46,6 +46,7 @@ public final class DataMap {
         child(e, "application_event", "TrackerDataService.deleteAllForUser (before its application)", "applicationEvents");
         child(e, "application_note", "TrackerDataService.deleteAllForUser (before its application)", "applicationNotes");
         owned(e, "interview", "user_id", "TrackerDataService.deleteAllForUser", "interviews");
+        owned(e, "interview_prep", "user_id", "TrackerDataService.deleteAllForUser", null, "derived AI interview plan, regenerated on demand");
         owned(e, "bio", "user_id", "AccountDeletionService", "bio");
         owned(e, "customer_note", "user_id", "AccountDeletionService.endBilling", null, "staff-written notes about the account; disclosed through support on request, not part of the self-service copy");
         owned(e, "field_cache", "user_id", "AccountDeletionService", "fieldCache");

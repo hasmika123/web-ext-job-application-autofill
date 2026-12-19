@@ -75,6 +75,7 @@ const impl = core as {
   parseBio: (text: string) => ParsedBio;
   splitSkills: (input: string | string[]) => string[];
   extractWordXmlText: (xml: string) => string;
+  extractWordTextBoxText: (xml: string) => string;
   reconstructPdfText: (items: PdfTextItem[]) => string;
   cleanForLlm: (text: string) => string;
   looksGarbled: (text: string) => boolean;
@@ -98,6 +99,11 @@ export function splitSkills(input: string | string[]): string[] {
 /** Visible paragraph text from a Word header XML part. ZIP/file I/O stays outside the core. */
 export function extractWordXmlText(xml: string): string {
   return impl.extractWordXmlText(xml);
+}
+
+/** Visible text nested in Word text boxes in the main document XML. */
+export function extractWordTextBoxText(xml: string): string {
+  return impl.extractWordTextBoxText(xml);
 }
 
 /** Column-aware reading-order text from positioned PDF items (handles two-column resumes). */

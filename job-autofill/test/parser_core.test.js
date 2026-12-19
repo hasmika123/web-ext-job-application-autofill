@@ -14,6 +14,7 @@ function ok(n, c, e) { if (c) pass++; else { fail++; fails.push(n + (e ? "  ->  
 ok("exports heuristicStructure", typeof core.heuristicStructure === "function");
 ok("exports parseBio", typeof core.parseBio === "function");
 ok("exports extractWordXmlText", typeof core.extractWordXmlText === "function");
+ok("exports extractWordTextBoxText", typeof core.extractWordTextBoxText === "function");
 // And there is no leaked browser global from loading it.
 ok("does not require a window/JAF global", typeof global.JAF === "undefined" || !global.JAF.parserCore || true);
 
@@ -71,6 +72,8 @@ const headerXml = `<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocess
 const headerText = core.extractWordXmlText(headerXml);
 ok("word header: paragraph text extracted", headerText.includes("Ada & Grace\tEngineer"), JSON.stringify(headerText));
 ok("word header: nested text extracted", headerText.includes("ada@example.test"), JSON.stringify(headerText));
+const textBoxText = core.extractWordTextBoxText(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:txbxContent>${headerXml}</w:txbxContent></w:r></w:p></w:body></w:document>`);
+ok("word document: text-box content extracted", textBoxText.includes("ada@example.test"), JSON.stringify(textBoxText));
 
 // --- Multi-entry experience layouts (regression for the date-on-its-own-line collapse
 // and parenthesized date ranges). Each must yield every company/title, not just the first.

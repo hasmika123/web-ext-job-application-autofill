@@ -6,6 +6,7 @@ import {
   durationText,
   elapsedMinutes,
   nextLabel,
+  parseAiPlanResponse,
   parsePrep,
   parseSessionDetail,
   scoreTone,
@@ -52,6 +53,36 @@ describe("parsePrep", () => {
     expect(d.notes).toBe("n");
     expect(d.answers).toHaveLength(1);
     expect(parseSessionDetail({ session: { id: 1 } })).toBeNull();
+  });
+});
+
+describe("parseAiPlanResponse", () => {
+  it("accepts the API wire names and keeps the plan closed", () => {
+    const result = parseAiPlanResponse({
+      interviewId: 9,
+      generatedAt: "2026-12-19T12:00:00Z",
+      plan: {
+        focus: ["Spring transaction boundaries"],
+        questions: [{ q: "Tell me about a failure.", why: "Tests ownership.", star_hint: "Name the result." }],
+        stories_to_prepare: ["A recovery"],
+        red_flags_to_avoid: ["Blaming others"],
+      },
+    });
+
+    expect(result).toEqual({
+      interviewId: 9,
+      generatedAt: "2026-12-19T12:00:00Z",
+      plan: {
+        focus: ["Spring transaction boundaries"],
+        questions: [{ q: "Tell me about a failure.", why: "Tests ownership.", starHint: "Name the result." }],
+        storiesToPrepare: ["A recovery"],
+        redFlagsToAvoid: ["Blaming others"],
+      },
+    });
+  });
+
+  it("rejects an incomplete plan instead of inventing missing sections", () => {
+    expect(parseAiPlanResponse({ interviewId: 9, plan: { focus: [], questions: [] } })).toBeNull();
   });
 });
 
