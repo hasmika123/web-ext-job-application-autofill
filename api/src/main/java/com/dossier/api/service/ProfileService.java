@@ -226,7 +226,17 @@ public class ProfileService {
                     exportedAt = row.getExportedAt();
                     // R3.7: the stored PDF's state (STALE is derived from the render hash), for the list chips and the extension.
                     String renderHash = ResumeRenderHash.computeFromThemeJson(row.getContentHash(), row.getTemplateId(), row.getThemeJson());
-                    d.setPdf(ResumePdfState.toDto(row.getPdfStatus(), row.getExportedHash(), row.getExportedAt(), renderHash, row.getPdfAttempts(), row.getPdfError()));
+                    d.setPdf(
+                        ResumePdfState.toDto(
+                            row.getPdfStatus(),
+                            row.getExportedHash(),
+                            row.getExportedAt(),
+                            renderHash,
+                            row.getPdfPages(),
+                            row.getPdfAttempts(),
+                            row.getPdfError()
+                        )
+                    );
                 }
             }
             if (d.getCreatedBy() != null) d.setCreatedBy(actors.get(d.getCreatedBy().login()));

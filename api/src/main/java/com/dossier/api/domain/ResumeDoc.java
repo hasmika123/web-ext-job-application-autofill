@@ -107,6 +107,10 @@ public class ResumeDoc implements Serializable {
     @Column(name = "pdf_error", length = 200)
     private String pdfError;
 
+    /** The page count measured from the stored PDF; null until a render has recorded it. */
+    @Column(name = "pdf_pages")
+    private Integer pdfPages;
+
     /** Card thumbnail storage key + the render hash it was made from (DESIGN 8.10; written by R3.13). */
     @Column(name = "thumb_key", length = 255)
     private String thumbKey;
@@ -310,6 +314,14 @@ public class ResumeDoc implements Serializable {
 
     public void setPdfError(String pdfError) {
         this.pdfError = pdfError;
+    }
+
+    public Integer getPdfPages() {
+        return pdfPages;
+    }
+
+    public void setPdfPages(Integer pdfPages) {
+        this.pdfPages = pdfPages;
     }
 
     public String getThumbKey() {

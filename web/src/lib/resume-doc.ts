@@ -16,6 +16,8 @@ export interface PdfInfo {
   /** Render hash of the stored PDF. */
   hash?: string | null;
   generatedAt?: string | null;
+  /** Exact page count measured from the stored PDF; absent for PDFs generated before this field existed. */
+  pages?: number | null;
   attempts?: number;
   error?: string | null;
   /** Editor endpoints only: how often to ask again, and for how long after the last save (both settings). */

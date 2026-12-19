@@ -992,7 +992,7 @@ public class ResumeDocService {
 
     /** Record a PDF made from the current render hash (the legacy, no-fit path). */
     public boolean recordExport(Long resumeId, String hash) {
-        return recordExport(resumeId, hash, null, null);
+        return recordExport(resumeId, hash, null, null, null);
     }
 
     /**
@@ -1003,14 +1003,23 @@ public class ResumeDocService {
      * current.
      */
     public boolean recordExport(Long resumeId, String hash, Integer fitStep, String sourceHash) {
+        return recordExport(resumeId, hash, null, fitStep, sourceHash);
+    }
+
+    /** Record a PDF export and its exact page count measured from the PDF bytes. */
+    public boolean recordExport(Long resumeId, String hash, Integer pages, Integer fitStep, String sourceHash) {
         ResumeDoc d = ownedDoc(resumeId);
         if (hash == null || !HASH_PATTERN.matcher(hash).matches()) {
             throw ResumeDocException.invalid("$.hash", "must be a 64-character lowercase hex content hash");
         }
+        if (pages != null && pages < 1) {
+            throw ResumeDocException.invalid("$.pages", "must be a positive whole number");
+        }
         if (fitStep == null) {
             // A bulk update, not d.setExportedHash(..) + save: the entity's @Version would tick and the
             // editor's next autosave (If-Match: the old version) would 409 right after an export.
-            resumeDocRepository.recordExport(d.getResumeId(), hash, Instant.now());
+            if (pages == null) resumeDocRepository.recordExport(d.getResumeId(), hash, Instant.now());
+            else resumeDocRepository.recordExportWithPages(d.getResumeId(), hash, pages, Instant.now());
             // A synchronous export that stored the CURRENT render leaves nothing for the worker to do.
             // Deliberately no card thumbnail here: only the PDF worker (a browser) can screenshot page 1, and DESIGN 8.10
             // asks for the thumbnail "during the PDF job", not for READY to imply one. The card keeps the previous (or the
@@ -1037,15 +1046,26 @@ public class ResumeDocService {
             throw ResumeDocException.invalid("$.hash", "does not match the supplied fit step and document");
         }
 
-        return resumeDocRepository.recordExportWithFit(
-            d.getResumeId(),
-            d.getContentHash(),
-            d.getTemplateId(),
-            sourceTheme,
-            effectiveTheme,
-            effectiveHash,
-            Instant.now()
-        ) > 0;
+        return pages == null
+            ? resumeDocRepository.recordExportWithFit(
+                d.getResumeId(),
+                d.getContentHash(),
+                d.getTemplateId(),
+                sourceTheme,
+                effectiveTheme,
+                effectiveHash,
+                Instant.now()
+            ) > 0
+            : resumeDocRepository.recordExportWithFitAndPages(
+                d.getResumeId(),
+                d.getContentHash(),
+                d.getTemplateId(),
+                sourceTheme,
+                effectiveTheme,
+                effectiveHash,
+                pages,
+                Instant.now()
+            ) > 0;
     }
 
     /** Add only the effective fit rung; preserve the user's other stored theme choices byte-for-byte semantically. */
@@ -1304,7 +1324,15 @@ public class ResumeDocService {
 
     /** The PDF state of a row, with the editor's poll cadence and window (both settings). */
     private ResumePdfDTO pdfOf(ResumeDoc d) {
-        ResumePdfDTO pdf = ResumePdfState.toDto(d.getPdfStatus(), d.getExportedHash(), d.getExportedAt(), renderHash(d), d.getPdfAttempts(), d.getPdfError());
+        ResumePdfDTO pdf = ResumePdfState.toDto(
+            d.getPdfStatus(),
+            d.getExportedHash(),
+            d.getExportedAt(),
+            renderHash(d),
+            d.getPdfPages(),
+            d.getPdfAttempts(),
+            d.getPdfError()
+        );
         pdf.setPollMs(settings.getInt(ResumeBuilderSettingKeys.PDF_STATUS_POLL_MS));
         pdf.setPollWindowMs(settings.getInt(ResumeBuilderSettingKeys.PDF_STATUS_WINDOW_MS));
         return pdf;

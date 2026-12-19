@@ -30,7 +30,7 @@ public interface ResumeDocRepository extends JpaRepository<ResumeDoc, Long> {
     @Query(
         "select d.resumeId as resumeId, d.templateId as templateId, d.contentHash as contentHash, " +
         "d.exportedHash as exportedHash, d.exportedAt as exportedAt, d.themeJson as themeJson, d.score as score, " +
-        "d.pdfStatus as pdfStatus, d.pdfAttempts as pdfAttempts, d.pdfError as pdfError, d.thumbHash as thumbHash " +
+        "d.pdfStatus as pdfStatus, d.pdfAttempts as pdfAttempts, d.pdfError as pdfError, d.pdfPages as pdfPages, d.thumbHash as thumbHash " +
         "from ResumeDoc d where d.user.id = :userId"
     )
     List<BuiltMetaRow> findBuiltMetaByUserId(@Param("userId") Long userId);
@@ -55,6 +55,8 @@ public interface ResumeDocRepository extends JpaRepository<ResumeDoc, Long> {
         int getPdfAttempts();
 
         String getPdfError();
+
+        Integer getPdfPages();
 
         /** The render hash the card thumbnail was made from (null = none yet, R3.13). */
         String getThumbHash();
@@ -117,8 +119,20 @@ public interface ResumeDocRepository extends JpaRepository<ResumeDoc, Long> {
      * point (an export must not make an open editor's {@code If-Match} stale). Callers check ownership first.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("update ResumeDoc d set d.exportedAt = :at, d.exportedHash = :hash where d.resumeId = :resumeId")
+    @Query("update ResumeDoc d set d.exportedAt = :at, d.exportedHash = :hash, d.pdfPages = null where d.resumeId = :resumeId")
     int recordExport(@Param("resumeId") Long resumeId, @Param("hash") String hash, @Param("at") java.time.Instant at);
+
+    /** Records the synchronous export and the measured page count without moving the editor's version. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        "update ResumeDoc d set d.exportedAt = :at, d.exportedHash = :hash, d.pdfPages = :pages where d.resumeId = :resumeId"
+    )
+    int recordExportWithPages(
+        @Param("resumeId") Long resumeId,
+        @Param("hash") String hash,
+        @Param("pages") Integer pages,
+        @Param("at") java.time.Instant at
+    );
 
     /**
      * Atomically records a synchronous export that changed only the automatic fit rung. The source
@@ -130,7 +144,7 @@ public interface ResumeDocRepository extends JpaRepository<ResumeDoc, Long> {
         // Native: theme_json is a MySQL JSON column, and MySQL never finds a JSON value equal to a plain string parameter, so the JPQL
         // "d.themeJson = :sourceTheme" matched no row and every fit export answered 409. CAST(... AS JSON) compares the two as JSON.
         value = "update resume_doc set theme_json = CAST(:theme AS JSON), exported_at = :at, exported_hash = :hash, " +
-        "pdf_status = 'READY', pdf_attempts = 0, pdf_error = null, pdf_lease_until = null, pdf_worker = null " +
+         "pdf_status = 'READY', pdf_attempts = 0, pdf_error = null, pdf_lease_until = null, pdf_worker = null, pdf_pages = null " +
         "where resume_id = :resumeId and content_hash = :contentHash and template_id = :templateId and theme_json = CAST(:sourceTheme AS JSON)",
         nativeQuery = true
     )
@@ -141,6 +155,25 @@ public interface ResumeDocRepository extends JpaRepository<ResumeDoc, Long> {
         @Param("sourceTheme") String sourceTheme,
         @Param("theme") String theme,
         @Param("hash") String hash,
+        @Param("at") java.time.Instant at
+    );
+
+    /** Fit-aware export recording with the exact page count returned by Chromium. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        value = "update resume_doc set theme_json = CAST(:theme AS JSON), exported_at = :at, exported_hash = :hash, pdf_pages = :pages, " +
+        "pdf_status = 'READY', pdf_attempts = 0, pdf_error = null, pdf_lease_until = null, pdf_worker = null " +
+        "where resume_id = :resumeId and content_hash = :contentHash and template_id = :templateId and theme_json = CAST(:sourceTheme AS JSON)",
+        nativeQuery = true
+    )
+    int recordExportWithFitAndPages(
+        @Param("resumeId") Long resumeId,
+        @Param("contentHash") String contentHash,
+        @Param("templateId") String templateId,
+        @Param("sourceTheme") String sourceTheme,
+        @Param("theme") String theme,
+        @Param("hash") String hash,
+        @Param("pages") Integer pages,
         @Param("at") java.time.Instant at
     );
 
@@ -222,6 +255,20 @@ public interface ResumeDocRepository extends JpaRepository<ResumeDoc, Long> {
         "d.pdfLeaseUntil = null, d.pdfWorker = null where d.resumeId = :resumeId and d.docVersion = :version"
     )
     int markReady(@Param("resumeId") Long resumeId, @Param("version") int version, @Param("hash") String hash, @Param("at") Instant at);
+
+    /** Worker completion with the page count measured from the PDF bytes. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(
+        "update ResumeDoc d set d.exportedAt = :at, d.exportedHash = :hash, d.pdfPages = :pages, d.pdfStatus = 'READY', d.pdfAttempts = 0, d.pdfError = null, " +
+        "d.pdfLeaseUntil = null, d.pdfWorker = null where d.resumeId = :resumeId and d.docVersion = :version"
+    )
+    int markReadyWithPages(
+        @Param("resumeId") Long resumeId,
+        @Param("version") int version,
+        @Param("hash") String hash,
+        @Param("pages") Integer pages,
+        @Param("at") Instant at
+    );
 
     /** A synchronous export just stored the current render: the row is READY and nothing is left to do. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

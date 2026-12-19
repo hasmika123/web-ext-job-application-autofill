@@ -28,6 +28,9 @@ public class ResumePdfDTO implements Serializable {
     @Schema(description = "When the stored PDF was generated.")
     private Instant generatedAt;
 
+    @Schema(description = "Authoritative page count measured from the stored PDF; null until a PDF has been rendered.")
+    private Integer pages;
+
     private int attempts;
     private String error;
 
@@ -59,6 +62,14 @@ public class ResumePdfDTO implements Serializable {
 
     public void setGeneratedAt(Instant generatedAt) {
         this.generatedAt = generatedAt;
+    }
+
+    public Integer getPages() {
+        return pages;
+    }
+
+    public void setPages(Integer pages) {
+        this.pages = pages;
     }
 
     public int getAttempts() {

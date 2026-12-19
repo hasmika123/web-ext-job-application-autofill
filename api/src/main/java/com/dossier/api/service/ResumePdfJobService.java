@@ -175,13 +175,14 @@ public class ResumePdfJobService {
                 storage.store(newKey, bytes, PDF_CONTENT_TYPE);
             }
             // The version predicate makes "still current" and "mark READY" one atomic step.
-            if (docs.markReady(resumeId, row.getDocVersion(), renderHash, Instant.now()) == 1) {
+            int storedPages = Math.max(1, pages);
+            if (docs.markReadyWithPages(resumeId, row.getDocVersion(), renderHash, storedPages, Instant.now()) == 1) {
                 resumes.updateObjectKey(resumeId, newKey);
                 String old = row.getR2ObjectKey();
                 if (old != null && !old.isBlank() && !old.equals(newKey) && StorageKeys.isResumeKey(row.getUserId(), resumeId, old)) deleteQuietly(old); // never delete a foreign object
                 ready.increment();
                 if (row.getPdfRequestedAt() != null) latency.record(Duration.between(row.getPdfRequestedAt(), Instant.now()));
-                LOG.info("pdf-job {} stored pages={} fits={} bytes={}", resumeId, pages, fits, bytes.length);
+                LOG.info("pdf-job {} stored pages={} fits={} bytes={}", resumeId, storedPages, fits, bytes.length);
                 storeThumbnail(row, renderHash, thumb);
                 return StoreResult.STORED;
             }

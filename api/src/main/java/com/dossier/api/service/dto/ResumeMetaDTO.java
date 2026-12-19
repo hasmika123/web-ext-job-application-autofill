@@ -63,5 +63,5 @@ public record ResumeMetaDTO(
     public record LatestVersion(String name, Instant createdAt, String kind) {}
 
     /** {@code status}: NONE | PENDING | RUNNING | READY | FAILED | STALE (the same object the async PDF pipeline reports). */
-    public record Pdf(String status, String hash, Instant generatedAt, int attempts, String error) {}
+    public record Pdf(String status, String hash, Instant generatedAt, int attempts, String error, Integer pages) {}
 }

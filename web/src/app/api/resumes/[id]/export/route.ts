@@ -257,8 +257,8 @@ async function renderAndStore(request: Request, id: string, token: string, prelo
     if (up.ok) {
       const recordBody =
         result.step === result.startStep
-          ? { hash: sourceRenderHash }
-          : { hash: effectiveRenderHash, sourceHash: sourceRenderHash, fitStep: result.step };
+          ? { hash: sourceRenderHash, pages: result.pages }
+          : { hash: effectiveRenderHash, sourceHash: sourceRenderHash, fitStep: result.step, pages: result.pages };
       const rec = await serverApiFetch(`/api/profile/resumes/${id}/export-recorded`, { method: "POST", body: JSON.stringify(recordBody) });
       stored = rec.ok;
       if (!rec.ok) console.error("resume.export.record_failed", rec.status);

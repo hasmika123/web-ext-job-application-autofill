@@ -26,11 +26,25 @@ public final class ResumePdfState {
      * @param renderHash the render hash of the document as it is now
      */
     public static ResumePdfDTO toDto(String status, String exportedHash, Instant exportedAt, String renderHash, int attempts, String error) {
+        return toDto(status, exportedHash, exportedAt, renderHash, null, attempts, error);
+    }
+
+    /** Same mapping with the page count measured from the stored PDF. */
+    public static ResumePdfDTO toDto(
+        String status,
+        String exportedHash,
+        Instant exportedAt,
+        String renderHash,
+        Integer pages,
+        int attempts,
+        String error
+    ) {
         ResumePdfDTO dto = new ResumePdfDTO();
         boolean stale = READY.equals(status) && (exportedHash == null || !exportedHash.equals(renderHash));
         dto.setStatus(stale ? STALE : status == null ? NONE : status);
         dto.setHash(exportedHash);
         dto.setGeneratedAt(exportedAt);
+        dto.setPages(pages);
         dto.setAttempts(attempts);
         dto.setError(error);
         return dto;

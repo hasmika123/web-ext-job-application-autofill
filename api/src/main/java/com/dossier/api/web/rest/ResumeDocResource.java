@@ -171,6 +171,7 @@ public class ResumeDocResource {
     /** Body of {@code POST /{id}/export-recorded}. */
     public record ExportRecordedVM(
         @Schema(description = "The render hash of the PDF bytes.") String hash,
+        @Schema(description = "The exact page count measured from the PDF bytes.") Integer pages,
         @Schema(description = "When auto-fit stepped down, the render hash loaded before that step.") String sourceHash,
         @Schema(description = "When auto-fit stepped down, the ladder rung used for the PDF (0-6).") Integer fitStep
     ) {}
@@ -190,6 +191,7 @@ public class ResumeDocResource {
         boolean recorded = resumeDocService.recordExport(
             id,
             vm == null ? null : vm.hash(),
+            vm == null ? null : vm.pages(),
             vm == null ? null : vm.fitStep(),
             vm == null ? null : vm.sourceHash()
         );

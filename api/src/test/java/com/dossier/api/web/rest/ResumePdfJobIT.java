@@ -344,7 +344,11 @@ class ResumePdfJobIT {
         assertThat(storage.load(key).content()).isEqualTo(PDF);
         assertThat(storage.load(key).contentType()).isEqualTo("application/pdf");
 
-        mockMvc.perform(get("/api/profile/resumes/" + id + "/doc")).andExpect(jsonPath("$.pdf.status").value("READY")).andExpect(jsonPath("$.pdf.hash").value(job.renderHash()));
+        mockMvc
+            .perform(get("/api/profile/resumes/" + id + "/doc"))
+            .andExpect(jsonPath("$.pdf.status").value("READY"))
+            .andExpect(jsonPath("$.pdf.hash").value(job.renderHash()))
+            .andExpect(jsonPath("$.pdf.pages").value(1));
     }
 
     @Test

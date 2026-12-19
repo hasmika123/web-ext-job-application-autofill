@@ -26,6 +26,7 @@ import { longestItems } from "../lib/longestItems";
 import { contentHeightOf, drawnTheme, paginate } from "../lib/paginate";
 import { printResume } from "../lib/printResume";
 import type { PresentationControls } from "../usePresentation";
+import type { PdfInfo } from "@/lib/resume-doc";
 
 const NUMBER_WORDS = ["zero", "one", "two"] as const;
 const pageWord = (n: number) => `${n} ${n === 1 ? "page" : "pages"}`;
@@ -50,6 +51,10 @@ export interface PrintLayoutViewProps {
   exporting?: boolean;
   /** Edits and exports are off while a save conflict is open. */
   disabled?: boolean;
+  /** The page count measured from the stored PDF; only READY values are authoritative. */
+  pdfPages?: number | null;
+  /** The stored PDF status, used to distinguish a preview estimate from the authoritative count. */
+  pdfStatus?: PdfInfo["status"] | null;
   /** Phone: zoom buttons and pinch (the page boxes are fitted to the width, 1x). */
   zoomable?: boolean;
 }
@@ -72,6 +77,8 @@ export default function PrintLayoutView({
   onDownloadPdf,
   exporting = false,
   disabled = false,
+  pdfPages = null,
+  pdfStatus = null,
   zoomable = false,
 }: PrintLayoutViewProps) {
   const deferredDoc = useDeferredValue(doc);
@@ -97,7 +104,14 @@ export default function PrintLayoutView({
   }, [deferredDoc, theme, templateId, caps]);
 
   const pagination = useMemo(() => paginate(contentHeightOf(sheetHeight, drawn.margin), theme, caps), [sheetHeight, drawn.margin, theme, caps]);
-  const { pages, limit, over } = pagination;
+  const authoritativePages = pdfStatus === "READY" && typeof pdfPages === "number" && Number.isInteger(pdfPages) && pdfPages > 0 ? pdfPages : null;
+  const pages = authoritativePages ?? pagination.pages;
+  const pageOffsets = authoritativePages === null ? pagination.offsets : Array.from({ length: authoritativePages }, (_, i) => i * pagination.perPagePx);
+  const { limit } = pagination;
+  const over = pages > limit;
+  const pageCountPending = pdfStatus === "PENDING" || pdfStatus === "RUNNING" || pdfStatus === "STALE";
+  const pageCountLabel = pdfStatus === null || authoritativePages !== null ? pageWord(pages) : pageCountPending ? "PDF page count pending" : "PDF page count unavailable";
+  const pageLabelSuffix = pdfStatus !== null && authoritativePages === null ? " (preview)" : "";
   const exhausted = over && drawn.fit.step >= MAX_FIT_STEP;
   const longest = useMemo(() => (exhausted ? longestItems(doc) : []), [exhausted, doc]);
 
@@ -253,7 +267,7 @@ export default function PrintLayoutView({
         style={{ touchAction: zoomable ? "pan-x pan-y" : undefined }}
       >
         <ol className="mx-auto flex w-fit flex-col">
-          {pagination.offsets.map((offset, i) => (
+          {pageOffsets.map((offset, i) => (
             <li key={i} className="flex flex-col">
               {i > 0 && (
                 <div aria-hidden data-page-break className="my-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted">
@@ -263,11 +277,11 @@ export default function PrintLayoutView({
                 </div>
               )}
               <p className="mb-1 text-[12px] font-semibold text-ink-soft">
-                Page {i + 1} of {pages}
+                Page {i + 1} of {pages}{pageLabelSuffix}
               </p>
               <div
                 role="img"
-                aria-label={`Page ${i + 1} of ${pages}`}
+                aria-label={`Page ${i + 1} of ${pages}${pageLabelSuffix}`}
                 data-page-box={i + 1}
                 className="relative overflow-hidden bg-white shadow-[0_8px_24px_rgb(0_0_0/0.12)] ring-1 ring-black/5"
                 style={{ width: pagination.pageWidthPx * scale, height: pagination.pageHeightPx * scale }}
@@ -292,7 +306,15 @@ export default function PrintLayoutView({
         </ol>
       </div>
 
-      <p className="text-[12px] text-muted">For an exact file use Download PDF.</p>
+      <p className="text-[12px] text-muted">
+        {pdfStatus === null
+          ? "For an exact file use Download PDF."
+          : authoritativePages !== null
+            ? "Page count from the stored PDF."
+            : pageCountPending
+              ? "Page count will update when the PDF is ready."
+              : "Page count is unavailable for this stored PDF."}
+      </p>
 
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
@@ -308,7 +330,7 @@ export default function PrintLayoutView({
           Print
         </Button>
         <p data-print-summary className="ml-auto text-[12.5px] text-ink-soft" aria-live="polite">
-          <span className={cn("font-semibold", over ? "text-v2-amber-ink" : "text-ink")}>{pageWord(pages)}</span> {"·"} {templateName}
+          <span className={cn("font-semibold", over ? "text-v2-amber-ink" : "text-ink")}>{pageCountLabel}</span> {"·"} {templateName}
         </p>
       </div>
 

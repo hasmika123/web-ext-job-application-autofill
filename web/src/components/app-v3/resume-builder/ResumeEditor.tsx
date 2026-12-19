@@ -1041,6 +1041,8 @@ export default function ResumeEditor({ initial, plan, config: serverConfig, aiUs
                 onDownloadPdf={() => void downloadPdfFile(false)}
                 exporting={exporting}
                 disabled={state.phase === "conflict"}
+                pdfPages={pdf?.pages ?? null}
+                pdfStatus={pdf?.status ?? null}
                 zoomable={phone}
               />
             ) : (

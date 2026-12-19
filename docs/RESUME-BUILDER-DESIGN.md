@@ -801,6 +801,7 @@ pdf_status        VARCHAR(10) NOT NULL DEFAULT 'NONE'   -- NONE | PENDING | RUNN
 pdf_requested_at  datetime(6) NULL                      -- when PENDING was set (the settle timer starts here)
 pdf_lease_until   datetime(6) NULL, pdf_worker VARCHAR(64) NULL
 pdf_attempts      SMALLINT NOT NULL DEFAULT 0, pdf_next_attempt_at datetime(6) NULL, pdf_error VARCHAR(200) NULL
+pdf_pages         INT NULL                              -- exact page count measured from the stored PDF bytes
 -- exported_at / exported_hash (R0.6) keep their columns: exported_hash = render hash of the stored PDF
 INDEX ix_resume_doc_pdf_queue (pdf_status, pdf_next_attempt_at, pdf_requested_at)
 ```
@@ -833,7 +834,7 @@ GET  /api/internal/resumes/{id}/doc                           → ResumeDocDTO (
 POST /api/internal/resumes/{id}/pdf   multipart {file, renderHash, pages, fits}  → 204
    Spring: if renderHash != current render_hash → discard (a newer save won; row stays PENDING for the newer hash)
            else FileStorage.store(objectKeyFor("resumes", userId, resumeId, "<safe name>.pdf")) → resume.r2_object_key (old key deleted)
-                exported_at=now, exported_hash=renderHash, pdf_status=READY, pdf_attempts=0, pdf_error=NULL
+                exported_at=now, exported_hash=renderHash, pdf_pages=pages, pdf_status=READY, pdf_attempts=0, pdf_error=NULL
 POST /api/internal/resume-pdf-jobs/{id}/fail {kind: BUSY|TIMEOUT|ERROR, message}  → 204
    BUSY (503 from the limiter): pdf_status=PENDING, next_attempt = now + 10 s, attempts unchanged
    TIMEOUT/ERROR: attempts++, next_attempt = now + min(900 s, 30 s · 2^attempts); attempts >= resume.pdf.maxAttempts (5) → FAILED (+ pdf_error)
@@ -852,7 +853,8 @@ as today **and** store the result through the same internal store path (marks RE
 nothing left to do.
 
 **Status surfaces.** `ResumeDocDTO.pdf = {status: "NONE"|"PENDING"|"RUNNING"|"READY"|"FAILED"|"STALE",
-hash, generatedAt, attempts, error}` where `STALE` = READY with a mismatched hash; the same object on
+hash, generatedAt, pages, attempts, error}` where `pages` is the exact count measured from the stored PDF
+and remains null until a render records it; `STALE` = READY with a mismatched hash; the same object on
 `ResumeDTO.pdf` (list + extension). Editor top bar: after the save status, a muted suffix **"· PDF
 updating…"** (PENDING/RUNNING/STALE) with a document icon, **"· PDF couldn't be made · Retry"** (FAILED →
 `POST …/doc/pdf-now`), nothing when READY. The editor polls `GET …/doc/pdf-status` every 5 s while not
@@ -860,6 +862,11 @@ READY for at most 3 minutes after the last save (then stops; reopening the PDF v
 shows chips "PDF updating…" / "PDF failed". The extension (R3.5, optional ext bump) shows "PDF
 updating — attach in a moment" when `pdf.status != READY` and otherwise attaches `r2ObjectKey` as
 today; older extension builds ignore the field.
+
+Print layout keeps its measured browser pagination for the preview geometry, but labels that number as a
+preview while the stored PDF is pending. Once `pdf.status == READY` and `pdf.pages` is present, it uses
+that stored count for the page labels, budget warning and footer summary. This avoids presenting the
+client-side estimate as the exact downloadable file count.
 
 **Template/capability interplay.** The PDF is always the current template with its capability rules
 (hidden content excluded); a template switch is a checkpoint (immediate). Uploaded resumes never enter

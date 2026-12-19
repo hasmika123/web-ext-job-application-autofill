@@ -441,13 +441,14 @@ public class ResumeMetaService {
                 d.getExportedHash(),
                 d.getExportedAt(),
                 ResumeDocService.renderHash(d),
+                d.getPdfPages(),
                 d.getPdfAttempts(),
                 d.getPdfError()
             );
-            return new ResumeMetaDTO.Pdf(p.getStatus(), p.getHash(), p.getGeneratedAt(), p.getAttempts(), p.getError());
+            return new ResumeMetaDTO.Pdf(p.getStatus(), p.getHash(), p.getGeneratedAt(), p.getAttempts(), p.getError(), p.getPages());
         }
         boolean hasFile = r.getr2ObjectKey() != null && !r.getr2ObjectKey().isBlank();
-        return new ResumeMetaDTO.Pdf(hasFile ? "READY" : "NONE", null, null, 0, null);
+        return new ResumeMetaDTO.Pdf(hasFile ? "READY" : "NONE", null, null, 0, null, null);
     }
 
     // ---- helpers ------------------------------------------------------------

@@ -38,7 +38,16 @@ afterEach(() => {
 
 const modern = resolveCapabilities("modern", {});
 
-function view(over: Partial<{ doc: ResumeDocument; theme: Partial<ResumeTheme> | null; caps: TemplateCapabilities; zoomable: boolean }> = {}) {
+function view(
+  over: Partial<{
+    doc: ResumeDocument;
+    theme: Partial<ResumeTheme> | null;
+    caps: TemplateCapabilities;
+    zoomable: boolean;
+    pdfPages: number | null;
+    pdfStatus: "NONE" | "PENDING" | "RUNNING" | "READY" | "FAILED" | "STALE" | null;
+  }> = {},
+) {
   const props = {
     doc: testDoc(),
     theme: null as Partial<ResumeTheme> | null,
@@ -91,6 +100,22 @@ describe("PrintLayoutView", () => {
     expect(document.querySelector("[data-page-break]")).toBeNull();
     expect(document.querySelector("[data-print-summary]")!.textContent).toContain("1 page ·");
     expect(banner()).toBeNull();
+  });
+
+  it("uses the stored PDF page count when the PDF is READY", () => {
+    contentAtStep0 = 1500; // the client preview measures two pages, while the stored PDF says one
+    view({ theme: { fit: { mode: "auto", target: 1, step: 0 } }, pdfStatus: "READY", pdfPages: 1 });
+    expect(document.querySelector("[data-print-layout]")?.getAttribute("data-pages")).toBe("1");
+    expect(boxes()).toHaveLength(1);
+    expect(document.querySelector("[data-print-summary]")?.textContent).toContain("1 page ·");
+    expect(screen.getByText("Page count from the stored PDF.")).toBeTruthy();
+  });
+
+  it("labels the client pagination as a preview while the PDF count is pending", () => {
+    contentAtStep0 = 1500;
+    view({ pdfStatus: "PENDING" });
+    expect(screen.getByText("Page count will update when the PDF is ready.")).toBeTruthy();
+    expect(screen.getByText("Page 1 of 2 (preview)", { selector: "p" })).toBeTruthy();
   });
 
   it("over the budget: the banner offers Fit to one page, which stores the ladder rung that fits", () => {

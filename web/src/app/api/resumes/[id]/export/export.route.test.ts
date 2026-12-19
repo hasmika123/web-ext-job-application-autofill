@@ -104,7 +104,7 @@ describe("GET /api/resumes/:id/export?format=pdf&cached=1", () => {
     // stored on the resume, then recorded with the RENDER hash (so the job flips to READY)
     expect(uploads).toHaveLength(1);
     expect(uploads[0].url).toMatch(/\/api\/resumes\/7\/file$/);
-    expect(recorded).toEqual([{ hash: RENDER }]);
+    expect(recorded).toEqual([{ hash: RENDER, pages: 1 }]);
     expect(res.headers.get("x-resume-pdf-stored")).toBe("1");
     expect(res.headers.get("x-resume-render-hash")).toBe(RENDER);
   });
@@ -177,7 +177,7 @@ describe("POST /api/resumes/:id/export", () => {
     );
     expect(res.status).toBe(200);
     expect(exportResumePdf).toHaveBeenCalledTimes(1);
-    expect(recorded).toEqual([{ hash: RENDER }]);
+    expect(recorded).toEqual([{ hash: RENDER, pages: 1 }]);
   });
 
   it("records the effective fit rung and exposes its final render hash", async () => {
@@ -197,7 +197,7 @@ describe("POST /api/resumes/:id/export", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(recorded).toEqual([{ hash: expect.not.stringMatching(/^r{64}$/), sourceHash: RENDER, fitStep: 2 }]);
+    expect(recorded).toEqual([{ hash: expect.not.stringMatching(/^r{64}$/), sourceHash: RENDER, fitStep: 2, pages: 1 }]);
     expect(res.headers.get("x-resume-fit-step")).toBe("2");
     expect(res.headers.get("x-resume-render-hash")).not.toBe(RENDER);
   });
