@@ -1104,6 +1104,14 @@ const adapter = (w, id) => w.JAF.adapters.find((a) => a.id === id);
   ok("BUG2 Lever location commits the matching autocomplete option",
     locationApplied && lvLocation.value === "San Francisco" && !lvCombo.document.querySelector(".dropdown-results .location-result"));
 
+  // Lever exposes Current company, but the saved profile contract has no
+  // current-company field. Keep that question manual until a real profile
+  // source and a captured ATS contract exist; never invent an employer.
+  const lvCompany = win('<form class="application-form"><input name="location"><input name="org"></form>');
+  const lvCompanyItems = adapter(lvCompany, "lever").plan({ city: "San Francisco", company: "Synthetic employer" });
+  ok("Lever current company stays manual without a profile-backed source",
+    !lvCompanyItems.some((item) => item.el.name === "org"));
+
   console.log(`\n[qa_fixes] ${pass} passed, ${fail} failed`);
   if (fails.length) { fails.forEach((f) => console.log("  x " + f)); process.exit(1); }
   console.log("[qa_fixes] All green.");

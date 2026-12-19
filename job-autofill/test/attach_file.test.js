@@ -105,6 +105,35 @@ pending.push((async function delayedSmartRecruitersDropZone() {
   ok("SmartRecruiters: delayed widget shows the accepted filename", files.textContent === "smartrecruiters-tailored.pdf");
 })());
 
+pending.push((async function smartRecruitersChangeEventContract() {
+  const w = makeWindow(`<body>
+    <div data-sr-file>
+      <label for="resume-input">Choose file</label>
+      <input id="resume-input" name="resume" type="file" accept=".pdf,.doc,.docx" style="display:none">
+      <div class="sr-files" aria-live="polite"></div>
+    </div>
+  </body>`);
+  installDataTransfer(w);
+  loadCore(w);
+  const input = fileInput(w);
+  const files = w.document.querySelector(".sr-files");
+  let changes = 0;
+  input.addEventListener("change", () => {
+    changes++;
+    files.innerHTML = "";
+    Array.from(input.files || []).forEach((file) => {
+      const row = w.document.createElement("div");
+      row.className = "sr-file";
+      row.innerHTML = `<span class="sr-file-name">${file.name}</span>`;
+      files.appendChild(row);
+    });
+  });
+  const result = await w.JAF.adapterBase.attachFileDetailed(input, blob(w, "change-event"), "change-event-resume.pdf");
+  ok("SmartRecruiters: change event is delivered for the accepted file", result.ok === true && changes === 1, JSON.stringify(result));
+  ok("SmartRecruiters: accepted-file row is rendered from the input contract",
+    files.querySelector(".sr-file-name")?.textContent === "change-event-resume.pdf");
+})());
+
 pending.push((async function shadowInputWithRemoteStatus() {
   const w = makeWindow("<body><div id='remote-file-status-host'></div><div id='resume-host'></div></body>");
   installDataTransfer(w);
