@@ -152,7 +152,7 @@ public class MktResumeBuilderService {
         List<NewResumeCopyable> copyable = orgResumes
             .findByOrgIdAndConsultantId(me.orgId(), c.getId())
             .stream()
-            .filter(r -> !"PENDING".equals(r.getApprovalStatus()) && !"REJECTED".equals(r.getApprovalStatus()))
+            .filter(r -> !r.isArchived() && !"PENDING".equals(r.getApprovalStatus()) && !"REJECTED".equals(r.getApprovalStatus()))
             .sorted(Comparator.comparing(OrgResume::getUpdatedAt).reversed())
             // a builder resume is copied by its resume id; a directory record with no builder document by its NEGATED directory id ({kind:'directory'})
             .map(r -> r.getResumeId() != null ? new NewResumeCopyable(r.getResumeId(), r.getName(), "BUILT", r.getUpdatedAt()) : new NewResumeCopyable(-r.getId(), r.getName(), "RECORD", r.getUpdatedAt()))
@@ -211,7 +211,10 @@ public class MktResumeBuilderService {
         boolean linked = orgResumes
             .findByOrgIdAndConsultantId(orgId, c.getId())
             .stream()
-            .anyMatch(r -> fromResumeId.equals(r.getResumeId()) && orgId.equals(r.getOrgId()) && c.getId().equals(r.getConsultantId()));
+            .anyMatch(r -> !r.isArchived()
+                && fromResumeId.equals(r.getResumeId())
+                && orgId.equals(r.getOrgId())
+                && c.getId().equals(r.getConsultantId()));
         if (!linked) throw new OrgNotFoundException();
     }
 

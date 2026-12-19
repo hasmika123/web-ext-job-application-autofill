@@ -417,8 +417,8 @@ public class JobWriteService {
 
     private Long primaryResume(Long orgId, Long consultantId) {
         List<OrgResume> list = resumes.findByOrgIdAndConsultantId(orgId, consultantId);
-        for (OrgResume r : list) if (r.isPrimaryForOrg()) return r.getId();
-        return list.isEmpty() ? null : list.get(0).getId();
+        for (OrgResume r : list) if (!r.isArchived() && r.isPrimaryForOrg()) return r.getId();
+        return list.stream().filter(r -> !r.isArchived()).findFirst().map(OrgResume::getId).orElse(null);
     }
 
     private void replaceSkills(Long orgId, Long jobId, List<String> skills) {

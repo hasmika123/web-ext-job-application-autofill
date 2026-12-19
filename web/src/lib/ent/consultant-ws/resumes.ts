@@ -32,6 +32,10 @@ export interface ResumeRow {
   approvalStatus: string;
   /** The Resume Builder document behind the row (open it in the editor); null for a record the builder cannot open. */
   resumeId: number | null;
+  /** A recoverable archive state; archived rows stay available in the archive view and do not count toward the live cap. */
+  archived: boolean;
+  /** False for a resume made for the consultant by a marketer; those rows are archived by the marketer/admin workflow. */
+  canArchive: boolean;
   /** A resume a marketer made or edited for the consultant, waiting for them to approve or send it back. */
   awaitingMyApproval: boolean;
   /** Who last changed it, as a display name ("Sarah Chen (marketer)" for a marketer); null when nobody is known to have. */
@@ -136,6 +140,8 @@ export function parseResumeRow(o: unknown): ResumeRow | null {
     versionNo: num(o.versionNo, 1),
     approvalStatus: typeof o.approvalStatus === "string" ? o.approvalStatus : "APPROVED",
     resumeId: numOrNull(o.resumeId),
+    archived: o.archived === true,
+    canArchive: o.canArchive !== false,
     awaitingMyApproval: o.awaitingMyApproval === true,
     updatedBy: strOrNull(o.updatedBy),
     contentHash: strOrNull(o.contentHash),
@@ -369,7 +375,7 @@ async function write<T>(url: string, method: "POST" | "PATCH", body: unknown, re
 
 const rowOnly = (j: unknown) => parseResumeRow(j);
 export const setPrimary = (orgId: number | string, id: number) => write(`${base(orgId)}/${id}/primary`, "POST", undefined, rowOnly);
-export const patchResume = (orgId: number | string, id: number, body: { name?: string; visibility?: Visibility }) => write(`${base(orgId)}/${id}`, "PATCH", body, rowOnly);
+export const patchResume = (orgId: number | string, id: number, body: { name?: string; visibility?: Visibility; archived?: boolean }) => write(`${base(orgId)}/${id}`, "PATCH", body, rowOnly);
 export const duplicateResume = (orgId: number | string, id: number) => write(`${base(orgId)}/${id}/duplicate`, "POST", undefined, rowOnly);
 /** What a decision names: the version the consultant was shown (the API answers 409 RESUME_CHANGED when the resume moved on since). */
 export const reviewedVersion = (r: Pick<ResumeRow, "versionNo" | "contentHash">) => ({ versionNo: r.versionNo, contentHash: r.contentHash ?? "" });

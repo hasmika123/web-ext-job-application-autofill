@@ -47,6 +47,7 @@ import {
   fetchPreview,
   fetchResumes,
   fetchResumeSources,
+  patchResume,
   type ResumeSources,
   fileNameOf,
   recordActivity,
@@ -122,6 +123,7 @@ interface RowActions {
   /** A resume a marketer made for the consultant: approve it, or send it back. */
   onApprove: (r: ResumeRow) => void;
   onSendBack: (r: ResumeRow) => void;
+  onArchive: (r: ResumeRow) => void;
 }
 
 function ResumeTable({ rows, actions }: { rows: ResumeRow[]; actions: RowActions }) {
@@ -141,6 +143,7 @@ function ResumeTable({ rows, actions }: { rows: ResumeRow[]; actions: RowActions
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">{r.title}</span>
                       <span className="block truncate text-[12px] text-muted">{r.targetRole ?? ""}</span>
+                      {r.archived ? <Pill tone="amber">Archived</Pill> : null}
                       {r.awaitingMyApproval ? (
                         <span className="block text-[11.5px] font-medium text-v2-amber-ink" data-awaiting-me>
                           Made for you &middot; waiting for your approval
@@ -181,7 +184,7 @@ function ResumeTable({ rows, actions }: { rows: ResumeRow[]; actions: RowActions
                     <button type="button" className={TEXT_BTN} aria-label={`View ${r.title}`} onClick={() => actions.onView(r)}>
                       View
                     </button>
-                    <button type="button" className={TEXT_BTN} aria-label={`Edit ${r.title}`} onClick={() => actions.onEdit(r)}>
+                    <button type="button" className={TEXT_BTN} aria-label={`Edit ${r.title}`} disabled={off || r.archived} onClick={() => actions.onEdit(r)}>
                       Edit
                     </button>
                     {r.awaitingMyApproval ? (
@@ -194,7 +197,7 @@ function ResumeTable({ rows, actions }: { rows: ResumeRow[]; actions: RowActions
                         </button>
                       </>
                     ) : null}
-                    <button type="button" className={ICON_BTN} aria-label={`Duplicate ${r.title}`} disabled={off} onClick={() => actions.onDuplicate(r)}>
+                    <button type="button" className={ICON_BTN} aria-label={`Duplicate ${r.title}`} disabled={off || r.archived} onClick={() => actions.onDuplicate(r)}>
                       <CopyIcon size={15} />
                     </button>
                     <button type="button" className={ICON_BTN} aria-label={`Download ${r.title}`} disabled={off} onClick={() => actions.onDownload(r)}>
@@ -213,9 +216,10 @@ function ResumeTable({ rows, actions }: { rows: ResumeRow[]; actions: RowActions
                         </button>
                       }
                       items={[
-                        { label: "Set as primary", icon: <StarIcon size={15} />, disabled: r.primary || r.awaitingMyApproval, onSelect: () => actions.onPrimary(r) },
-                        { label: "Open in builder", icon: <FileTextIcon size={15} />, disabled: off, onSelect: () => actions.onBuilder(r) },
+                        { label: "Set as primary", icon: <StarIcon size={15} />, disabled: r.primary || r.awaitingMyApproval || r.archived, onSelect: () => actions.onPrimary(r) },
+                        { label: "Open in builder", icon: <FileTextIcon size={15} />, disabled: off || r.archived, onSelect: () => actions.onBuilder(r) },
                         { label: "Edit details", icon: <PencilIcon size={15} />, onSelect: () => actions.onDetails(r) },
+                        { label: r.archived ? "Restore" : "Archive", disabled: off || !r.canArchive, onSelect: () => actions.onArchive(r) },
                       ]}
                     />
                   </span>
@@ -298,6 +302,7 @@ function ResumesPageBody({ orgId, builder = NO_BUILDER }: ResumesPageProps) {
   const [sendBack, setSendBack] = useState<ResumeRow | null>(null);
   const [note, setNote] = useState("");
   const [sort, setSort] = useState<SortKey>("updated");
+  const [showArchived, setShowArchived] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const [previewFor, setPreviewFor] = useState<ResumeRow | null>(null);
   const [previewState, setPreviewState] = useState<"loading" | "ready" | "failed">("loading");
@@ -307,7 +312,7 @@ function ResumesPageBody({ orgId, builder = NO_BUILDER }: ResumesPageProps) {
 
   /** "New resume": the license's cap is checked BEFORE the chooser opens (a stale count is still caught by the server's 402). */
   const openNew = (source?: SourceId) => {
-    const live = Math.max(builder.cap.count, view?.resumes.filter((r) => r.resumeId !== null).length ?? 0);
+    const live = Math.max(builder.cap.count, view?.resumes.filter((r) => !r.archived && r.resumeId !== null).length ?? 0);
     const notice = capNotice({ count: live, max: builder.cap.max }, "ORGANIZATION");
     if (notice) {
       setLimit(notice);
@@ -335,7 +340,7 @@ function ResumesPageBody({ orgId, builder = NO_BUILDER }: ResumesPageProps) {
   const choices: ResumeChoice[] = sources
     ? sources.resumes.map((r) => ({ id: r.resumeId ?? -r.id, name: r.name, kind: r.resumeId !== null ? ("BUILT" as const) : ("RECORD" as const), updatedAt: r.updatedAt, score: null, templateId: null }))
     : (view?.resumes ?? [])
-        .filter((r) => r.resumeId !== null)
+        .filter((r) => !r.archived && r.resumeId !== null)
         .map((r) => ({ id: r.resumeId as number, name: r.title, kind: "BUILT" as const, updatedAt: r.updatedAt, score: null, templateId: null }));
   const failed = (message: string) => toast({ title: message, variant: "error" });
 
@@ -407,6 +412,15 @@ function ResumesPageBody({ orgId, builder = NO_BUILDER }: ResumesPageProps) {
     setBusy(null);
     if (!res.ok) return failed(res.message);
     toast({ title: "Resume duplicated", description: r.resumeId !== null ? "You can edit the copy in the builder." : "The copy is private and waits for approval.", variant: "success" });
+    void reload();
+  };
+
+  const onArchive = async (r: ResumeRow) => {
+    setBusy(r.id);
+    const res = await patchResume(orgId, r.id, { archived: !r.archived });
+    setBusy(null);
+    if (!res.ok) return failed(res.message);
+    toast({ title: r.archived ? "Resume restored" : "Resume archived", variant: "success" });
     void reload();
   };
 
@@ -490,6 +504,7 @@ function ResumesPageBody({ orgId, builder = NO_BUILDER }: ResumesPageProps) {
       setNote("");
       setSendBack(r);
     },
+    onArchive: (r) => void onArchive(r),
   };
 
   return (
@@ -510,6 +525,14 @@ function ResumesPageBody({ orgId, builder = NO_BUILDER }: ResumesPageProps) {
           {view ? (
             <div className="grid gap-4 sm:gap-5">
               <div className="grid min-w-0 content-start gap-4 sm:gap-5">
+                <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Resume status">
+                  <button type="button" role="tab" aria-selected={!showArchived} className={cn("rounded-lg px-3 py-1.5 text-[13px] font-semibold", !showArchived ? "bg-accent-soft text-accent-deep" : "text-muted hover:bg-paper-2")} onClick={() => setShowArchived(false)}>
+                    Active ({view.resumes.filter((r) => !r.archived).length})
+                  </button>
+                  <button type="button" role="tab" aria-selected={showArchived} className={cn("rounded-lg px-3 py-1.5 text-[13px] font-semibold", showArchived ? "bg-accent-soft text-accent-deep" : "text-muted hover:bg-paper-2")} onClick={() => setShowArchived(true)}>
+                    Archived ({view.resumes.filter((r) => r.archived).length})
+                  </button>
+                </div>
                 <Card
                   id="resumes-table"
                   title="My resumes"
@@ -518,7 +541,7 @@ function ResumesPageBody({ orgId, builder = NO_BUILDER }: ResumesPageProps) {
                     <Select variant="pill" value={sort} onChange={(v) => setSort(v as SortKey)} options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} aria-label="Sort resumes by" leadingIcon={<span className="text-muted">Sort by:</span>} />
                   }
                 >
-                  {view.resumes.length === 0 ? <Empty>You don&apos;t have a resume yet. Resumes you or your marketer add will be listed here.</Empty> : <ResumeTable rows={sortResumes(view.resumes, sort)} actions={actions} />}
+                  {view.resumes.filter((r) => r.archived === showArchived).length === 0 ? <Empty>{showArchived ? "You don't have any archived resumes." : "You don't have a resume yet. Resumes you or your marketer add will be listed here."}</Empty> : <ResumeTable rows={sortResumes(view.resumes.filter((r) => r.archived === showArchived), sort)} actions={actions} />}
                 </Card>
                 <ResumeStrength view={view} />
               </div>

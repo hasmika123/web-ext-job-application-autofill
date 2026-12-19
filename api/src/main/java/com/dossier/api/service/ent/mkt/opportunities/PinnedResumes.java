@@ -26,7 +26,7 @@ public final class PinnedResumes {
     private PinnedResumes() {}
 
     public static State state(OrgResume r) {
-        if (r == null || r.getResumeId() == null || "REJECTED".equals(r.getApprovalStatus())) return State.UNUSABLE;
+        if (r == null || r.isArchived() || r.getResumeId() == null || "REJECTED".equals(r.getApprovalStatus())) return State.UNUSABLE;
         if ("APPROVED".equals(r.getApprovalStatus()) || !OrgResumeLinkService.requiresConsultantApproval(r)) return State.READY;
         if ("PENDING".equals(r.getApprovalStatus())) return State.NEEDS_APPROVAL;
         return State.UNUSABLE;

@@ -226,6 +226,16 @@ describe("ConsultantResumesPage", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/resumes/12/duplicate"))).toBe(true));
   });
 
+  it("archives a resume through the row menu", async () => {
+    mount();
+    fireEvent.click(await screen.findByRole("button", { name: "More actions for Data Engineer Resume" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+    await waitFor(() => {
+      const archive = calls.find((c) => c.method === "PATCH" && c.url.endsWith("/resumes/12"));
+      expect(archive?.body).toBe(JSON.stringify({ archived: true }));
+    });
+  });
+
   it("shows the role panel when the API says 404", async () => {
     handler = () => ({ status: 404 });
     mount();

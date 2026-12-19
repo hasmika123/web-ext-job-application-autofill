@@ -46,6 +46,10 @@ public class OrgResume implements Serializable {
     @Column(name = "primary_for_org", nullable = false)
     private boolean primaryForOrg = false;
 
+    /** A consultant's recoverable archive state in the organization directory; archived rows do not consume the live resume cap. */
+    @Column(name = "archived", nullable = false)
+    private boolean archived = false;
+
     @Column(name = "visibility", length = 20, nullable = false)
     private String visibility = "INTERNAL";
 
@@ -110,6 +114,8 @@ public class OrgResume implements Serializable {
     public void setVersionNo(Integer versionNo) { this.versionNo = versionNo; }
     public boolean isPrimaryForOrg() { return primaryForOrg; }
     public void setPrimaryForOrg(boolean primaryForOrg) { this.primaryForOrg = primaryForOrg; }
+    public boolean isArchived() { return archived; }
+    public void setArchived(boolean archived) { this.archived = archived; }
     public String getVisibility() { return visibility; }
     public void setVisibility(String visibility) { this.visibility = visibility; }
     public String getApprovalStatus() { return approvalStatus; }

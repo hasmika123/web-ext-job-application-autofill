@@ -316,6 +316,7 @@ public class MktResumesService {
         if (view.all()) rows = resumes.all(orgId);
         else if (view.consultantIds().isEmpty()) return List.of();
         else rows = resumes.forConsultants(orgId, view.consultantIds());
+        rows = rows.stream().filter(r -> !r.isArchived()).toList();
         if (rows.isEmpty()) return List.of();
         Set<Long> consultantIds = new LinkedHashSet<>();
         for (OrgResume r : rows) consultantIds.add(r.getConsultantId());
@@ -340,6 +341,7 @@ public class MktResumesService {
     /** One resume the caller may see; anything else (missing, another tenant's, an unassigned consultant's) is the same 404. */
     private Item one(MktScope.View view, Long id) {
         OrgResume r = resumes.byId(view.orgId(), id).orElseThrow(OrgNotFoundException::new);
+        if (r.isArchived()) throw new OrgNotFoundException();
         scope.require(view, r.getConsultantId());
         ConsultantProfile c = resumes.consultants(view.orgId(), List.of(r.getConsultantId())).stream().findFirst().orElseThrow(OrgNotFoundException::new);
         List<MktResumeEvent> evs = events.forResumes(view.orgId(), List.of(r.getId()));

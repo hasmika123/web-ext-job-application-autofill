@@ -162,6 +162,7 @@ class ConsultantResumesResourceIT {
         r.setOrgId(c.getOrgId());
         r.setConsultantId(c.getId());
         r.setMemberId(c.getMemberId());
+        r.setKind("PERSONAL_SHARED");
         r.setName(name);
         r.setTargetRole("Role of " + name);
         r.setPrimaryForOrg(primary);
@@ -495,6 +496,38 @@ class ConsultantResumesResourceIT {
         assertThat(resumes.findByOrgIdAndId(a.getId(), rHidden.getId()).orElseThrow().getName()).isEqualTo("Hidden Resume");
         OrgResume bRes = resume(cb, "B Resume", false, "PUBLIC", 1, 5, 5, "H", "S");
         assertGeneric404(patchTo("cwsr-a-c1", a, bRes.getId(), "{\"name\":\"Hijacked\"}"), "another organization's resume");
+    }
+
+    @Test
+    void consultantCanArchiveAndRestoreOwnResumeButCannotArchiveManagedOrOnlyPrimary() throws Exception {
+        seedC1();
+        seedC2();
+
+        MvcResult archived = patchTo("cwsr-a-c1", a, r2.getId(), "{\"archived\":true}");
+        assertThat(archived.getResponse().getStatus()).as(archived.getResponse().getContentAsString()).isEqualTo(200);
+        JsonNode archivedRow = om.readTree(archived.getResponse().getContentAsString());
+        assertThat(archivedRow.path("archived").asBoolean()).isTrue();
+        assertThat(resumes.findByOrgIdAndId(a.getId(), r2.getId()).orElseThrow().isArchived()).isTrue();
+        JsonNode afterArchive = pageOk("cwsr-a-c1", a);
+        assertThat(afterArchive.path("tiles").path("totalResumes").path("value").asLong()).as("archived rows do not use the live count").isEqualTo(1);
+
+        MvcResult restored = patchTo("cwsr-a-c1", a, r2.getId(), "{\"archived\":false}");
+        assertThat(restored.getResponse().getStatus()).as(restored.getResponse().getContentAsString()).isEqualTo(200);
+        assertThat(om.readTree(restored.getResponse().getContentAsString()).path("archived").asBoolean()).isFalse();
+
+        MvcResult primary = patchTo("cwsr-a-c1", a, r1.getId(), "{\"archived\":true}");
+        assertThat(primary.getResponse().getStatus()).isEqualTo(409);
+        assertThat(om.readTree(primary.getResponse().getContentAsString()).path("code").asText()).isEqualTo("PRIMARY_REQUIRED");
+
+        OrgResume managed = resume(c1, "Managed Resume", false, "INTERNAL", 1, 2, 1, "Managed", "Managed");
+        managed.setKind("ORG_MANAGED");
+        resumes.saveAndFlush(managed);
+        MvcResult managedResult = patchTo("cwsr-a-c1", a, managed.getId(), "{\"archived\":true}");
+        assertThat(managedResult.getResponse().getStatus()).isEqualTo(409);
+        assertThat(om.readTree(managedResult.getResponse().getContentAsString()).path("code").asText()).isEqualTo("MARKETER_MANAGED");
+        assertThat(resumes.findByOrgIdAndId(a.getId(), managed.getId()).orElseThrow().isArchived()).isFalse();
+
+        assertGeneric404(patchTo("cwsr-a-c1", a, rHidden.getId(), "{\"archived\":true}"), "another consultant's archive");
     }
 
     @Test

@@ -101,7 +101,7 @@ public class ConsultantCareerSeed {
             Long orgResumeId = id != null && id.canConvertToLong() ? id.longValue() : null;
             if (orgResumeId == null) throw new OrgNotFoundException();
             OrgResume row = orgResumes.findByOrgIdAndId(orgId, orgResumeId).orElseThrow(OrgNotFoundException::new);
-            if (!c.getId().equals(row.getConsultantId())) throw new OrgNotFoundException();
+            if (row.isArchived() || !c.getId().equals(row.getConsultantId())) throw new OrgNotFoundException();
             return uploadSource(c, row.getName(), row.getSummaryText(), row.getHeadline(), rowsOf(orgId, row.getId()));
         }
         if ("profile".equals(kind) && accountItems(ownerUserId).isEmpty()) {
@@ -126,7 +126,7 @@ public class ConsultantCareerSeed {
 
     /** The work history of the consultant's primary resume, else of the newest resume that has any. */
     private List<OrgResumeExperience> roleRows(Long orgId, ConsultantProfile c) {
-        List<OrgResume> mine = new ArrayList<>(orgResumes.findByOrgIdAndConsultantId(orgId, c.getId()));
+        List<OrgResume> mine = new ArrayList<>(orgResumes.findByOrgIdAndConsultantId(orgId, c.getId()).stream().filter(r -> !r.isArchived()).toList());
         mine.sort(Comparator.comparing(OrgResume::isPrimaryForOrg).reversed().thenComparing(OrgResume::getUpdatedAt, Comparator.reverseOrder()));
         for (OrgResume r : mine) {
             List<OrgResumeExperience> rows = rowsOf(orgId, r.getId());

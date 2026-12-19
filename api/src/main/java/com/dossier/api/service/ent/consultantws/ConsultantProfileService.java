@@ -319,7 +319,7 @@ public class ConsultantProfileService {
 
     private Optional<OrgResume> primaryResume(ConsultantProfile c) {
         List<OrgResume> mine = resumes.findByOrgIdAndConsultantId(c.getOrgId(), c.getId());
-        return mine.stream().filter(OrgResume::isPrimaryForOrg).findFirst().or(() -> mine.stream().max(Comparator.comparing(OrgResume::getUpdatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))));
+        return mine.stream().filter(r -> !r.isArchived() && r.isPrimaryForOrg()).findFirst().or(() -> mine.stream().filter(r -> !r.isArchived()).max(Comparator.comparing(OrgResume::getUpdatedAt, Comparator.nullsFirst(Comparator.naturalOrder()))));
     }
 
     private CwsProfileDetail detail(ConsultantProfile c) {

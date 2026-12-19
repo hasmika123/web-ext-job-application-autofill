@@ -154,7 +154,8 @@ public class ConPrepareService {
         Map<Long, MktOpportunity> oppByMatch = opportunities.findByOrgIdAndMatchIdIn(org, ids).stream().collect(Collectors.toMap(MktOpportunity::getMatchId, o -> o, (a, b) -> a));
         Map<Long, com.dossier.api.domain.ent.talent.OrgResume> myResumes = new HashMap<>();
         if (orgResumes != null && oppByMatch.values().stream().anyMatch(o -> o.getPinnedOrgResumeId() != null)) {
-            for (com.dossier.api.domain.ent.talent.OrgResume r : orgResumes.findByOrgIdAndConsultantId(org, view.consultantId())) myResumes.put(r.getId(), r);
+            for (com.dossier.api.domain.ent.talent.OrgResume r : orgResumes.findByOrgIdAndConsultantId(org, view.consultantId())
+                .stream().filter(x -> !x.isArchived()).toList()) myResumes.put(r.getId(), r);
         }
 
         List<ConPrepareDTO.Job> jobs = new ArrayList<>();

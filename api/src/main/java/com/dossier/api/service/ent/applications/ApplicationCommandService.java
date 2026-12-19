@@ -181,7 +181,7 @@ public class ApplicationCommandService {
         a.setUpdatedAt(now);
         a.setCreatedByMemberId(me.memberId());
         a.setUpdatedByMemberId(me.memberId());
-        resumes.findByOrgIdAndConsultantId(orgId, consultant.getId()).stream().filter(OrgResume::isPrimaryForOrg).findFirst().ifPresent(r -> a.setResumeId(r.getId()));
+        resumes.findByOrgIdAndConsultantId(orgId, consultant.getId()).stream().filter(r -> !r.isArchived() && r.isPrimaryForOrg()).findFirst().ifPresent(r -> a.setResumeId(r.getId()));
         saveWithCode(a, applied.getYear());
 
         Map<Long, String> who = names.memberNames(orgId, java.util.Arrays.asList(me.memberId(), marketer));

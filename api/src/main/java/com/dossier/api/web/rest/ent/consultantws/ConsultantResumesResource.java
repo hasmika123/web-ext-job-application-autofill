@@ -78,7 +78,7 @@ public class ConsultantResumesResource {
         return service.setPrimary(me, resumeId);
     }
 
-    @Operation(summary = "Rename a resume or change its visibility", description = "Body: {name?, visibility?} with visibility INTERNAL, PUBLIC or PRIVATE. Names are scanned for never-collected personal data (422).")
+    @Operation(summary = "Update resume details or archive", description = "Body: {name?, visibility?} with visibility INTERNAL, PUBLIC or PRIVATE, or {archived: true|false} to archive/restore a consultant-owned resume. Archive is recoverable, does not delete the builder document and does not consume the live resume cap; a marketer-managed resume is refused with MARKETER_MANAGED. Names are scanned for never-collected personal data (422).")
     @PatchMapping("/{resumeId}")
     @OrgPermissionRequired
     public ConsultantResumesDTO.ResumeRow patch(

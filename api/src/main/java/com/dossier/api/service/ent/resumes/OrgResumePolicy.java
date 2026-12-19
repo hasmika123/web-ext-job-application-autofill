@@ -24,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
  *   <caption>capabilities by mode</caption>
  *   <tr><th>capability</th><th>personal</th><th>consultant (organization)</th><th>marketer act-for</th></tr>
  *   <tr><td>share links and named people</td><td>yes</td><td>only when the organization turns on {@link EnterpriseSettingKeys#ORG_RESUMES_CONSULTANT_SHARE_LINKS} (default off; 404 otherwise)</td><td>no (404, never, whatever the setting)</td></tr>
- *   <tr><td>delete / archive</td><td>yes</td><td>no (409 MANAGED_BY_ORGANIZATION: the organization's list owns the directory row)</td><td>no (404)</td></tr>
+ *   <tr><td>delete / archive in builder</td><td>yes</td><td>no (409 MANAGED_BY_ORGANIZATION: use My Resumes for consultant-owned archive/restore)</td><td>no (404)</td></tr>
  *   <tr><td>set primary</td><td>yes</td><td>no (409; the My Resumes page sets the organization's primary)</td><td>no (404)</td></tr>
  *   <tr><td>rename, duplicate, checkpoints, restore a version</td><td>yes</td><td>yes</td><td>no (404)</td></tr>
  *   <tr><td>AI rewrite, summary, suggestions, tailor</td><td>by plan</td><td>by licence: rewrite, summary and suggestions need {@code resume.optimization} or {@code ai.resume_tailoring}, tailoring needs {@code ai.resume_tailoring} (402 FEATURE_NOT_LICENSED otherwise)</td><td>selected-line rewrite only, by the consultant's licence (402 FEATURE_NOT_LICENSED otherwise); proposals still wait for consultant approval</td></tr>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- 3.5: archive state belongs to the organization directory for consultant-owned rows. Existing rows remain active. -->
+    <changeSet id="20261219010000-1" author="dossier">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="org_resume" columnName="archived"/></not>
+        </preConditions>
+        <addColumn tableName="org_resume">
+            <column name="archived" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <createIndex tableName="org_resume" indexName="ix_org_resume_archived">
+            <column name="org_id"/>
+            <column name="consultant_id"/>
+            <column name="archived"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

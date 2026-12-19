@@ -126,7 +126,8 @@ public class ResumeMetaService {
         boolean makePrivate = body.has("visibility") && requirePrivate(body.get("visibility"));
         Boolean recruiterSharing = body.has("recruiterSharing") ? requireBool(body, "recruiterSharing") : null;
 
-        // inside an organization workspace the directory owns a linked resume's place: no archive, no primary from here (OrgResumePolicy)
+        // inside an organization workspace the directory owns a linked resume's place: builder archive/primary stay blocked here;
+        // the consultant's My Resumes flow is the organization-scoped archive/restore seam.
         if ((Boolean.TRUE.equals(archived) || Boolean.TRUE.equals(primary)) && orgPolicy != null) orgPolicy.requireNotOrganizationManaged(resumeId);
         boolean wasPrimary = Boolean.TRUE.equals(resume.getDefaultResume());
         boolean wasArchived = Boolean.TRUE.equals(resume.getArchived());

@@ -7,6 +7,7 @@ import com.dossier.api.domain.ent.talent.ConsultantSkill;
 import com.dossier.api.domain.ent.talent.OrgResume;
 import com.dossier.api.domain.ent.talent.OrgResumeExperience;
 import com.dossier.api.repository.ResumeDocRepository;
+import com.dossier.api.repository.ResumeRepository;
 import com.dossier.api.repository.ent.consultantws.CwsResumeActivityRepository;
 import com.dossier.api.repository.ent.mkt.MktResumeEventRepository;
 import com.dossier.api.repository.ent.talent.ConsultantSkillRepository;
@@ -30,6 +31,7 @@ import com.dossier.api.service.ent.consultantws.ConsultantResumesDTO.Tile;
 import com.dossier.api.service.ent.consultantws.ConsultantResumesDTO.Tiles;
 import com.dossier.api.service.ResumeDocService;
 import com.dossier.api.service.ResumeMetaService;
+import com.dossier.api.service.ProfileService;
 import com.dossier.api.service.dto.BuiltResumeDTO;
 import com.dossier.api.service.ent.resumes.ConsultantCareerSeed;
 import com.dossier.api.service.ent.resumes.OrgResumeAuthors;
@@ -83,6 +85,8 @@ public class ConsultantResumesService {
     private final OrgAuditService audit;
     private final ResumeMetaService resumeMeta;
     private final ResumeDocService docs;
+    private final ResumeRepository personalResumes;
+    private final ProfileService profileService;
     private final Clock clock;
 
     /** Who last changed a row ("Modified <time> by <name>"); absent in hand-wired unit tests (then no name). */
@@ -108,9 +112,11 @@ public class ConsultantResumesService {
         MktResumeEventRepository events,
         OrgAuditService audit,
         ResumeMetaService resumeMeta,
-        ResumeDocService docs
+        ResumeDocService docs,
+        ResumeRepository personalResumes,
+        ProfileService profileService
     ) {
-        this(home, authorization, resumes, experience, skills, activity, events, audit, resumeMeta, docs, Clock.systemUTC());
+        this(home, authorization, resumes, experience, skills, activity, events, audit, resumeMeta, docs, personalResumes, profileService, Clock.systemUTC());
     }
 
     ConsultantResumesService(
@@ -126,6 +132,24 @@ public class ConsultantResumesService {
         ResumeDocService docs,
         Clock clock
     ) {
+        this(home, authorization, resumes, experience, skills, activity, events, audit, resumeMeta, docs, null, null, clock);
+    }
+
+    ConsultantResumesService(
+        ConsultantHomeService home,
+        AuthorizationService authorization,
+        OrgResumeRepository resumes,
+        OrgResumeExperienceRepository experience,
+        ConsultantSkillRepository skills,
+        CwsResumeActivityRepository activity,
+        MktResumeEventRepository events,
+        OrgAuditService audit,
+        ResumeMetaService resumeMeta,
+        ResumeDocService docs,
+        ResumeRepository personalResumes,
+        ProfileService profileService,
+        Clock clock
+    ) {
         this.home = home;
         this.authorization = authorization;
         this.resumes = resumes;
@@ -136,6 +160,8 @@ public class ConsultantResumesService {
         this.audit = audit;
         this.resumeMeta = resumeMeta;
         this.docs = docs;
+        this.personalResumes = personalResumes;
+        this.profileService = profileService;
         this.clock = clock;
     }
 
@@ -161,12 +187,13 @@ public class ConsultantResumesService {
         Long org = c.getOrgId();
         Instant now = Instant.now(clock);
         List<OrgResume> mine = resumes.findByOrgIdAndConsultantId(org, c.getId());
+        List<OrgResume> live = mine.stream().filter(r -> !r.isArchived()).toList();
         List<CwsResumeActivity> acts = activity.findByOrgIdAndConsultantIdOrderByOccurredAtDesc(org, c.getId());
-        Map<Long, OrgResume> byId = mine.stream().collect(Collectors.toMap(OrgResume::getId, Function.identity()));
+        Map<Long, OrgResume> byId = live.stream().collect(Collectors.toMap(OrgResume::getId, Function.identity()));
 
-        OrgResume primary = mine.stream().filter(OrgResume::isPrimaryForOrg).findFirst().orElse(null);
+        OrgResume primary = live.stream().filter(OrgResume::isPrimaryForOrg).findFirst().orElse(null);
         Tiles tiles = new Tiles(
-            tile(mine.size(), mine.stream().map(OrgResume::getCreatedAt).toList(), now),
+            tile(live.size(), live.stream().map(OrgResume::getCreatedAt).toList(), now),
             new PrimaryTile(primary == null ? 0 : 1, primary == null ? null : primary.getName()),
             tile(acts, CwsResumeActivity.VIEWED, now),
             tile(acts, CwsResumeActivity.DOWNLOADED, now),
@@ -175,13 +202,13 @@ public class ConsultantResumesService {
 
         Map<Long, String> by = authors == null ? Map.of() : authors.modifiedBy(org, mine);
         List<ResumeRow> rows = mine.stream().sorted(Comparator.comparing(OrgResume::getUpdatedAt).reversed()).map(r -> row(r, by.get(r.getId()), awaiting(r) ? hashOf(r) : null)).toList();
-        boolean hasExperience = mine.stream().anyMatch(r -> !experience.findByOrgIdAndResumeIdOrderBySortOrderAsc(org, r.getId()).isEmpty());
+        boolean hasExperience = live.stream().anyMatch(r -> !experience.findByOrgIdAndResumeIdOrderBySortOrderAsc(org, r.getId()).isEmpty());
         boolean hasSkills = skills.findByOrgIdAndConsultantIdOrderBySortOrderAsc(org, c.getId()).size() >= 3;
-        boolean hasSummary = mine.stream().anyMatch(r -> notBlank(r.getSummaryText()));
+        boolean hasSummary = live.stream().anyMatch(r -> notBlank(r.getSummaryText()));
         boolean hasEmail = notBlank(c.getEmail());
-        Strength strength = strength(c, mine, hasEmail, hasExperience, hasSkills, hasSummary);
+        Strength strength = strength(c, live, hasEmail, hasExperience, hasSkills, hasSummary);
 
-        return new Response(org, now, new Me(c.getId(), c.getDisplayName()), tiles, rows, strength, improvements(c, mine, hasExperience, hasSkills, hasSummary), recent(mine, byId, acts));
+        return new Response(org, now, new Me(c.getId(), c.getDisplayName()), tiles, rows, strength, improvements(c, live, hasExperience, hasSkills, hasSummary), recent(live, byId, acts));
     }
 
     @Transactional(readOnly = true)
@@ -205,6 +232,7 @@ public class ConsultantResumesService {
     public ResumeRow setPrimary(OrgMembership me, Long resumeId) {
         ConsultantProfile c = requireWriter(me);
         OrgResume target = own(c, resumeId);
+        if (target.isArchived()) throw OrgException.invalid("resume", "restore it first: an archived resume cannot be primary");
         if (awaiting(target)) throw OrgException.invalid("resume", "approve it first: only an approved resume can be primary");
         if (!target.isPrimaryForOrg()) {
             for (OrgResume r : resumes.findByOrgIdAndConsultantId(c.getOrgId(), c.getId())) {
@@ -225,7 +253,9 @@ public class ConsultantResumesService {
     public ResumeRow patch(OrgMembership me, Long resumeId, ConsultantResumesDTO.Patch body) {
         ConsultantProfile c = requireWriter(me);
         OrgResume r = own(c, resumeId);
-        if (body == null || (body.name() == null && body.visibility() == null)) throw OrgException.invalid("body", "send a name or a visibility");
+        if (body == null || (body.name() == null && body.visibility() == null && body.archived() == null)) throw OrgException.invalid("body", "send a name, visibility or archived");
+        if (body.archived() != null && (body.name() != null || body.visibility() != null)) throw OrgException.invalid("body", "send archived by itself");
+        if (body.archived() != null) return archive(me, r, body.archived());
         String name = body.name() == null ? null : cleanName(body.name());
         String visibility = body.visibility() == null ? null : cleanVisibility(body.visibility());
         // A resume with a Resume Builder document is renamed THERE (the builder owns the name; the directory row follows it).
@@ -264,7 +294,7 @@ public class ConsultantResumesService {
         ConsultantProfile c = home.requireSelf(me);
         ConsultantCareerSeed.Summary s = careerSeed == null ? new ConsultantCareerSeed.Summary(0, 0, 0, 0, null) : careerSeed.summary(c.getOrgId(), c, me.userId());
         List<ConsultantResumesDTO.SourceResume> copyable = resumes.findByOrgIdAndConsultantId(c.getOrgId(), c.getId()).stream()
-            .filter(r -> !awaiting(r))
+            .filter(r -> !r.isArchived() && !awaiting(r))
             .sorted(Comparator.comparing(OrgResume::getUpdatedAt).reversed())
             .map(r -> new ConsultantResumesDTO.SourceResume(r.getId(), r.getResumeId(), r.getName(), r.getUpdatedAt()))
             .toList();
@@ -299,6 +329,7 @@ public class ConsultantResumesService {
     public ResumeRow duplicate(OrgMembership me, Long resumeId) {
         ConsultantProfile c = requireWriter(me);
         OrgResume src = own(c, resumeId);
+        if (src.isArchived()) throw OrgException.coded(409, "RESUME_ARCHIVED", "Restore this resume before copying it.", Map.of());
         // A resume with a Resume Builder document is copied BY the builder (a real, editable copy under the organization's resume cap); the directory
         // link and the preview rows follow from it. Only a record without a document falls through to the metadata copy below.
         if (src.getResumeId() != null) {
@@ -306,7 +337,7 @@ public class ConsultantResumesService {
             return rowOf(linked(c.getOrgId(), copy.resume().getId()));
         }
         List<OrgResume> mine = resumes.findByOrgIdAndConsultantId(c.getOrgId(), c.getId());
-        if (mine.size() >= MAX_RESUMES) throw OrgException.invalid("resume", "you can keep at most " + MAX_RESUMES + " resumes");
+        if (mine.stream().filter(r -> !r.isArchived()).count() >= MAX_RESUMES) throw OrgException.invalid("resume", "you can keep at most " + MAX_RESUMES + " live resumes");
         Instant now = Instant.now(clock);
         OrgResume copy = new OrgResume();
         copy.setOrgId(c.getOrgId());
@@ -339,6 +370,49 @@ public class ConsultantResumesService {
             experience.save(y);
         }
         return rowOf(copy);
+    }
+
+    /** Archive or restore a consultant-owned row from My Resumes; marketer-managed rows stay under marketer/admin control. */
+    private ResumeRow archive(OrgMembership me, OrgResume r, boolean archived) {
+        if (isMarketerManaged(r)) {
+            throw OrgException.coded(409, "MARKETER_MANAGED", "Ask your marketer or organization admin to archive this resume.", Map.of());
+        }
+        if (r.isArchived() == archived) return rowOf(r);
+        ConsultantProfile c = home.requireSelf(me);
+        if (archived && r.isPrimaryForOrg() && hasOtherActive(c, r)) {
+            throw OrgException.coded(409, "PRIMARY_REQUIRED", "Make another active resume primary before archiving this one.", Map.of());
+        }
+        syncPersonalArchive(me, r, archived);
+        r.setArchived(archived);
+        if (archived) r.setPrimaryForOrg(false);
+        else if (!hasActivePrimary(c, r)) r.setPrimaryForOrg(true);
+        OrgResume saved = resumes.saveAndFlush(r);
+        String action = archived ? "ARCHIVED" : "RESTORED";
+        log(me, saved, action, null, Instant.now(clock));
+        audit.record(me, "RESUME_" + action, OrgAuditService.TARGET_RESUME, null, String.valueOf(saved.getId()), "consultant " + action.toLowerCase(java.util.Locale.ROOT) + " resume");
+        return rowOf(saved);
+    }
+
+    private void syncPersonalArchive(OrgMembership me, OrgResume r, boolean archived) {
+        if (r.getResumeId() == null) return;
+        if (personalResumes == null) throw new IllegalStateException("Resume repository is required for linked resume archiving");
+        com.dossier.api.domain.Resume personal = personalResumes.findByIdAndUserId(r.getResumeId(), me.userId()).orElseThrow(OrgNotFoundException::new);
+        personal.setArchived(archived);
+        if (archived) personal.setDefaultResume(false);
+        personalResumes.saveAndFlush(personal);
+        if (profileService != null) profileService.ensurePrimary(me.userId());
+    }
+
+    private boolean hasOtherActive(ConsultantProfile c, OrgResume current) {
+        return resumes.findByOrgIdAndConsultantId(c.getOrgId(), c.getId()).stream().anyMatch(r -> !r.getId().equals(current.getId()) && !r.isArchived());
+    }
+
+    private boolean hasActivePrimary(ConsultantProfile c, OrgResume current) {
+        return resumes.findByOrgIdAndConsultantId(c.getOrgId(), c.getId()).stream().anyMatch(r -> !r.getId().equals(current.getId()) && !r.isArchived() && r.isPrimaryForOrg());
+    }
+
+    private static boolean isMarketerManaged(OrgResume r) {
+        return "ORG_MANAGED".equals(r.getKind());
     }
 
     /**
@@ -450,7 +524,7 @@ public class ConsultantResumesService {
 
     /** {@code contentHash} is offered only for a row that waits for the consultant (the version they are asked to approve). */
     static ResumeRow row(OrgResume r, String updatedBy, String contentHash) {
-        return new ResumeRow(r.getId(), r.getName(), r.getTargetRole(), r.isPrimaryForOrg(), r.getUpdatedAt(), r.getVisibility(), r.getVersionNo() == null ? 1 : r.getVersionNo(), r.getApprovalStatus(), r.getResumeId(), awaiting(r), updatedBy, contentHash);
+        return new ResumeRow(r.getId(), r.getName(), r.getTargetRole(), r.isPrimaryForOrg(), r.getUpdatedAt(), r.getVisibility(), r.getVersionNo() == null ? 1 : r.getVersionNo(), r.getApprovalStatus(), r.getResumeId(), r.isArchived(), !isMarketerManaged(r), awaiting(r), updatedBy, contentHash);
     }
 
     /** One row as the page lists it, with who last changed it. */

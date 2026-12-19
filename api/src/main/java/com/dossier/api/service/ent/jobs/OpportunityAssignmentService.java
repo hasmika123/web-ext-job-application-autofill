@@ -286,7 +286,7 @@ public class OpportunityAssignmentService {
         if (approvals == null) return true;
         List<com.dossier.api.domain.ent.talent.OrgResume> mine = resumes.findByOrgIdAndConsultantId(orgId, consultantId);
         if (mine == null || mine.isEmpty()) return true;
-        return mine.stream().anyMatch(approvals::isUsable);
+        return mine.stream().filter(r -> !r.isArchived()).anyMatch(approvals::isUsable);
     }
 
     private Result assignChecked(AssignmentScope scope, OrgMembership me, ClientRequirement job, Long consultantId, Options options) {

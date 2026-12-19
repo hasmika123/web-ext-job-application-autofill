@@ -47,6 +47,8 @@ public final class ConsultantResumesDTO {
         int versionNo,
         String approvalStatus,
         Long resumeId,
+        boolean archived,
+        boolean canArchive,
         boolean awaitingMyApproval,
         String updatedBy,
         String contentHash
@@ -89,7 +91,7 @@ public final class ConsultantResumesDTO {
     /** kind: VIEWED, DOWNLOADED, SHARED, UPDATED. */
     public record ActivityRow(String kind, Long resumeId, String resumeTitle, int versionNo, Instant at) {}
 
-    public record Patch(String name, String visibility) {}
+    public record Patch(String name, String visibility, Boolean archived) {}
 
     public record ActivityBody(String kind) {}
 
