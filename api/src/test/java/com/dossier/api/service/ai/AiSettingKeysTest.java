@@ -48,6 +48,7 @@ class AiSettingKeysTest {
         assertThat(AiSettingKeys.find("ai.route.pick.max_output_tokens").defaultValue()).isEqualTo("400");
         assertThat(AiSettingKeys.find("ai.route.match.max_output_tokens").defaultValue()).isEqualTo("1200");
         assertThat(AiSettingKeys.find("ai.route.jobs.max_output_tokens").defaultValue()).isEqualTo("3000");
+        assertThat(AiSettingKeys.find("ai.route.prep.max_output_tokens").defaultValue()).isEqualTo("3000");
         assertThat(AiSettingKeys.find("ai.route.rewrite.max_output_tokens").defaultValue()).isEqualTo("3000");
         Key tokens = AiSettingKeys.find("ai.route.map.max_output_tokens");
         assertThat(tokens.min()).isEqualTo(64d);

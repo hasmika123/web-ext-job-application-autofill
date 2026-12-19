@@ -189,6 +189,7 @@ public final class AiSettingKeys {
             case MATCH, FIT -> 1200;
             case TAILOR, JOBS, INBOX -> 3000;
             case PARSE -> 4000;
+            case PREP -> 3000;
             case REWRITE, SUMMARY, SUGGEST, COVER, TRANSLATE -> 3000;
             default -> 16; // PROBE
         };
