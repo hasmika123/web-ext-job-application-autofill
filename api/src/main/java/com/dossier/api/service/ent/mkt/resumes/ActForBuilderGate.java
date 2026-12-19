@@ -1,9 +1,11 @@
 package com.dossier.api.service.ent.mkt.resumes;
 
+import com.dossier.api.domain.ResumeAiProposal;
 import com.dossier.api.domain.User;
 import com.dossier.api.domain.ent.talent.ConsultantProfile;
 import com.dossier.api.domain.ent.talent.OrgResume;
 import com.dossier.api.domain.enumeration.OrgMemberStatus;
+import com.dossier.api.repository.ResumeAiProposalRepository;
 import com.dossier.api.repository.UserRepository;
 import com.dossier.api.repository.ent.talent.ConsultantProfileRepository;
 import com.dossier.api.repository.ent.talent.OrgResumeRepository;
@@ -18,6 +20,8 @@ import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.service.org.OrgNotFoundException;
 import com.dossier.api.service.resume.ResumeActAs;
 import java.util.List;
+import java.util.Objects;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,8 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>the caller's token is bound to this very organization ({@code tid} equals the host's organization; a token with no {@code tid} is refused);</li>
  *   <li>the row is linked to a builder resume, the consultant profile is ACTIVE, and the consultant's account is an ENTERPRISE account of this organization
  *       (decision O4: a personal account is never acted for), activated, on an ACTIVE seat; and the caller is not that consultant;</li>
- *   <li>the route is on the short allow-list ({@link #allows}) and names that very resume. Everything else (sharing, delete, primary, archive, AI, the original
- *       file, checkpoints and restores, rename) is NOT acting-for material and is a 404 here: the capabilities the builder shows are enforced, not just hidden.</li>
+ *   <li>the route is on the short allow-list ({@link #allows}) and names that very resume. Selected-line rewrite and its own proposal review are the only
+ *       AI routes; summaries, suggestions and tailoring remain a 404. Everything else (sharing, delete, primary, archive, the original file, checkpoints
+ *       and restores, rename) is also a 404 here: the capabilities the builder shows are enforced, not just hidden.</li>
  * </ol>
  * Nothing here submits anything for the consultant, and what a marketer wrote waits for the consultant's approval ({@code OrgResumeLinkService}).
  */
@@ -48,6 +53,7 @@ public class ActForBuilderGate {
     public record Grant(User owner, ResumeActAs.Scope scope, Long resumeId, OrgResume link) {}
 
     private static final String ID = "/api/profile/resumes/(\\d+)";
+    private static final Pattern PROPOSAL_ACTION = Pattern.compile("^/api/profile/ai/proposals/(\\d+)/(?:apply|dismiss)$");
     private static final List<Rule> RULES = List.of(
         new Rule("GET", ID + "/doc"),
         new Rule("PUT", ID + "/doc"),
@@ -59,6 +65,10 @@ public class ActForBuilderGate {
         new Rule("GET", ID + "/doc/versions/\\d+/text"),
         new Rule("GET", ID + "/doc/pdf-status"),
         new Rule("POST", ID + "/doc/pdf-now"),
+        new Rule("POST", ID + "/ai/rewrite"),
+        new Rule("GET", ID + "/ai/proposals"),
+        new Rule("POST", "/api/profile/ai/proposals/\\d+/apply"),
+        new Rule("POST", "/api/profile/ai/proposals/\\d+/dismiss"),
         new Rule("GET", "/api/profile/resume-builder/config")
     );
 
@@ -75,6 +85,7 @@ public class ActForBuilderGate {
     private final ConsultantProfileRepository consultants;
     private final OrgMemberRepository members;
     private final UserRepository users;
+    private final ResumeAiProposalRepository proposals;
 
     public ActForBuilderGate(
         OrgAccessService access,
@@ -83,7 +94,8 @@ public class ActForBuilderGate {
         OrgResumeRepository orgResumes,
         ConsultantProfileRepository consultants,
         OrgMemberRepository members,
-        UserRepository users
+        UserRepository users,
+        ResumeAiProposalRepository proposals
     ) {
         this.access = access;
         this.scope = scope;
@@ -92,6 +104,7 @@ public class ActForBuilderGate {
         this.consultants = consultants;
         this.members = members;
         this.users = users;
+        this.proposals = proposals;
     }
 
     /**
@@ -133,7 +146,25 @@ public class ActForBuilderGate {
             .orElseThrow(OrgNotFoundException::new);
         if (owner.getId().equals(me.userId())) throw new OrgNotFoundException(); // acting for yourself is just editing your own resume
         if (!allows(method, path, link.getResumeId())) throw new OrgNotFoundException();
+        requireOwnRewriteProposal(me, owner, link, method, path);
         return new Grant(owner, new ResumeActAs.Scope(orgId, me.login(), me.userId()), link.getResumeId(), link);
+    }
+
+    /** Global apply/dismiss routes have no resume id in their URL, so bind the proposal to this link before opening act-for identity. */
+    private void requireOwnRewriteProposal(OrgMembership actor, User owner, OrgResume link, String method, String path) {
+        if (!"POST".equalsIgnoreCase(method)) return;
+        Matcher matcher = PROPOSAL_ACTION.matcher(path);
+        if (!matcher.matches()) return;
+        Long proposalId;
+        try {
+            proposalId = Long.valueOf(matcher.group(1));
+        } catch (NumberFormatException e) {
+            throw new OrgNotFoundException();
+        }
+        ResumeAiProposal proposal = proposals.findByIdAndUserId(proposalId, owner.getId()).orElseThrow(OrgNotFoundException::new);
+        if (!Objects.equals(link.getResumeId(), proposal.getResumeId()) || !"rewrite".equals(proposal.getTask()) || !Objects.equals(actor.login(), proposal.getActorLogin())) {
+            throw new OrgNotFoundException();
+        }
     }
 
     private static Long parse(String raw) {

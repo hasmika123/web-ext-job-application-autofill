@@ -71,6 +71,12 @@ public class OrgAuditService {
     public static final String MKT_APPROVAL_EXPIRE = "MKT_APPROVAL_EXPIRE";
     /** X9.15: a marketer saved a job onto an assigned consultant's own tracker (MEDIUM; the beneficiary is the consultant's login). */
     public static final String MARKETER_SAVE_FOR_CONSULTANT = "MARKETER_SAVE_FOR_CONSULTANT";
+    /** A marketer requested a selected-line AI rewrite for a consultant's resume (MEDIUM; proposal only, no document mutation). */
+    public static final String MARKETER_RESUME_AI_PROPOSAL = "MARKETER_RESUME_AI_PROPOSAL";
+    /** A marketer applied a selected-line AI rewrite to a consultant's resume (MEDIUM; consultant approval is reopened by the resume event). */
+    public static final String MARKETER_RESUME_AI_APPLY = "MARKETER_RESUME_AI_APPLY";
+    /** A marketer dismissed a selected-line AI rewrite proposal for a consultant's resume (LOW). */
+    public static final String MARKETER_RESUME_AI_DISMISS = "MARKETER_RESUME_AI_DISMISS";
 
     /** Action families that are defined by their own area; a key in one of these starts with the prefix. */
     public static final String PREFIX_BILLING = "BILLING_";

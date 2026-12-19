@@ -125,11 +125,22 @@ export interface ResumeEditorProps {
 export default function ResumeEditor({ initial, plan, config: serverConfig, aiUsageLine = null, entry, initialMeta = null, primaryResumeId = null, profileCountry = null }: ResumeEditorProps) {
   const env = useBuilderEnv();
   // Role-based restrictions of the ONE builder (personal, a consultant in an organization, a marketer acting for a consultant), decided by the API for this
-  // session. Without AI in the session the AI affordances (rewrite, suggestions, job match, tailor, upsell locks) are not drawn at all; the API refuses them too.
+  // session. Act-for may expose selected-line rewrite only; suggestions, job match and tailoring stay hidden and are refused by the API too.
   const builderCaps = capabilitiesOf(serverConfig);
   const config = useMemo<ResumeBuilderConfig>(
-    () => (builderCaps.ai ? serverConfig : { ...serverConfig, aiAllowed: false, features: { ...serverConfig.features, aiSuggestions: false, jobMatch: false, tailor: false } }),
-    [builderCaps.ai, serverConfig],
+    () => {
+      if (builderCaps.mode === "marketer-act-for") {
+        return {
+          ...serverConfig,
+          aiAllowed: builderCaps.ai,
+          features: { ...serverConfig.features, aiSuggestions: false, jobMatch: false, tailor: false },
+        };
+      }
+      return builderCaps.ai
+        ? serverConfig
+        : { ...serverConfig, aiAllowed: false, features: { ...serverConfig.features, aiSuggestions: false, jobMatch: false, tailor: false } };
+    },
+    [builderCaps.ai, builderCaps.mode, serverConfig],
   );
   const resumeId = initial.resumeId;
   const initialVersion = initial.docVersion;

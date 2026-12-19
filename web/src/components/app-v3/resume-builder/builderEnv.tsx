@@ -99,8 +99,9 @@ export const ACT_FOR_HEADER = "X-Kiwiply-Act-For";
 const BUILDER_CONFIG_PATHS = new Set(["/api/resumes/builder-config", "/api/profile/resume-builder/config"]);
 
 /**
- * Whether a request of the act-for editor names the act-for resume: a SAME-ORIGIN URL whose path is `/api/resumes/<resumeId>` (or beneath it), or the
- * builder-config route. Cross-origin URLs, other resumes and every other `/api/` path (the marketer's own data) are never tagged.
+ * Whether a request of the act-for editor names the act-for resume: a SAME-ORIGIN URL whose path is `/api/resumes/<resumeId>` (or beneath it), the
+ * builder-config route, or the two global proposal-review routes. Cross-origin URLs, other resumes and every other `/api/` path (the marketer's own data)
+ * are never tagged.
  */
 export function actForApplies(input: RequestInfo | URL, resumeId: number, origin: string): boolean {
   let url: URL;
@@ -112,14 +113,15 @@ export function actForApplies(input: RequestInfo | URL, resumeId: number, origin
   }
   if (url.origin !== origin) return false;
   if (BUILDER_CONFIG_PATHS.has(url.pathname)) return true;
+  if (/^\/api\/ai\/proposals\/\d+\/(?:apply|dismiss)$/.test(url.pathname)) return true;
   const own = `/api/resumes/${resumeId}`;
   return url.pathname === own || url.pathname.startsWith(`${own}/`);
 }
 
 /**
  * Wraps `window.fetch` so the act-for editor's calls about THE act-for resume carry `X-Kiwiply-Act-For: <row>`. The editor's ~20 lib fetchers stay what they
- * are (threading a header through all of them is not a contained change); the wrapper is narrow instead: same-origin, `/api/resumes/<that resume>/...` and
- * the builder config only. The API's act-for gate re-checks organization host, token tenant, permission, ASSIGNED scope and an allow-list of routes on every
+ * are (threading a header through all of them is not a contained change); the wrapper is narrow instead: same-origin, `/api/resumes/<that resume>/...`,
+ * the builder config and global proposal apply/dismiss. The API's act-for gate re-checks organization host, token tenant, permission, ASSIGNED scope and an allow-list of routes on every
  * call, so the header grants nothing by itself. Returns an uninstall that always restores fetch (and turns the wrapper into a pass-through even if
  * something else wrapped fetch on top of it in the meantime).
  */

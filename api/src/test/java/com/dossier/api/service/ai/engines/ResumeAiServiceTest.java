@@ -178,6 +178,11 @@ class ResumeAiServiceTest {
         assertThat(row.getValue().getTask()).isEqualTo("rewrite");
         assertThat(row.getValue().getMode()).isEqualTo("stronger");
         assertThat(row.getValue().getStatus()).isEqualTo(ResumeAiProposal.STATUS_OPEN);
+        assertThat(row.getValue().getActorLogin()).isEqualTo("user");
+        assertThat(row.getValue().getBeneficiaryLogin()).isEqualTo("user");
+        assertThat(row.getValue().getSourceVersion()).isEqualTo(1);
+        assertThat(row.getValue().getPromptVersion()).isNotBlank();
+        assertThat(row.getValue().getResultJson()).contains("\"after\":\"Engineered event pipelines serving 1200 requests per second\"");
         assertThat(row.getValue().getResultJson()).doesNotContain("ada@example.com");
         verify(metering, times(1)).record(eq("user"), eq(AiTask.REWRITE), any());
     }
@@ -429,6 +434,9 @@ class ResumeAiServiceTest {
         p.setMode("stronger");
         p.setCacheKey("k".repeat(64));
         p.setResultJson(resultJson);
+        p.setActorLogin("user");
+        p.setBeneficiaryLogin("user");
+        p.setSourceVersion(1);
         when(proposals.findByIdAndUserId(3L, 7L)).thenReturn(Optional.of(p));
         return p;
     }
@@ -474,6 +482,18 @@ class ResumeAiServiceTest {
         doc.setContentHash(HASH);
         p.setStatus(ResumeAiProposal.STATUS_DISMISSED);
         assertThatThrownBy(() -> service.apply(3L, List.of("b_bullet03"), null)).isInstanceOfSatisfying(ResumeDocException.class, e -> assertThat(e.getCode()).isEqualTo("PROPOSAL_CLOSED"));
+        verify(docService, never()).applyAiTexts(any(), any(), any());
+    }
+
+    @Test
+    void aProposalFromAnOlderDocumentVersionIsStaleEvenWhenItsContentHashIsUnchanged() {
+        storedOpen(STORED);
+        org.springframework.test.util.ReflectionTestUtils.setField(doc, "docVersion", 2);
+
+        assertThatThrownBy(() -> service.apply(3L, List.of("b_bullet03"), null)).isInstanceOfSatisfying(ResumeDocException.class, e -> {
+            assertThat(e.getStatus()).isEqualTo(409);
+            assertThat(e.getCode()).isEqualTo("PROPOSAL_STALE");
+        });
         verify(docService, never()).applyAiTexts(any(), any(), any());
     }
 

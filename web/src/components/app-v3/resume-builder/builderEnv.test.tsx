@@ -157,8 +157,11 @@ describe("the builder environment", () => {
     it("actForApplies reads the URL against the page's own origin", () => {
       expect(actForApplies("/api/resumes/42/doc", 42, ORIGIN)).toBe(true);
       expect(actForApplies(new URL(`${ORIGIN}/api/resumes/42/meta`), 42, ORIGIN)).toBe(true);
+      expect(actForApplies("/api/ai/proposals/9/apply", 42, ORIGIN)).toBe(true);
+      expect(actForApplies("/api/ai/proposals/9/dismiss", 42, ORIGIN)).toBe(true);
       expect(actForApplies("http://[bad", 42, ORIGIN)).toBe(false);
       expect(actForApplies(`${ORIGIN}.evil.example/api/resumes/42/doc`, 42, ORIGIN)).toBe(false);
+      expect(actForApplies("/api/ai/proposals/9/preview", 42, ORIGIN)).toBe(false);
     });
   });
 

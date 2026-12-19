@@ -36,6 +36,8 @@ import com.dossier.api.service.privacy.SensitivePatterns;
 import com.dossier.api.service.dto.ResumeDocDTO;
 import com.dossier.api.service.resume.ResumeDocument;
 import com.dossier.api.service.resume.ResumeDocumentUpgrader;
+import com.dossier.api.service.resume.ResumeActAs;
+import com.dossier.api.service.org.OrgAuditService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -133,6 +135,10 @@ public class ResumeAiService {
     private final ObjectMapper om;
     private final boolean enabled;
 
+    /** Optional so the checked-proposal engine remains usable in hand-wired tests and personal-only deployments. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private OrgAuditService orgAudit;
+
     public ResumeAiService(
         AiProvider provider,
         AiBudgetService budget,
@@ -159,6 +165,11 @@ public class ResumeAiService {
         this.meters = meters;
         this.om = om;
         this.enabled = enabled;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrgAudit(OrgAuditService orgAudit) {
+        this.orgAudit = orgAudit;
     }
 
     // ---- rewrite ---------------------------------------------------------------------------------
@@ -532,7 +543,11 @@ public class ResumeAiService {
         Set<String> kept = keep == null ? Set.of() : new LinkedHashSet<>(keep);
         if (kept.isEmpty()) throw badRequest("KEEP_EMPTY", "Keep at least one change");
         ResumeDoc doc = docs.findByResumeIdAndUserId(row.getResumeId(), user.getId()).orElse(null);
-        if (doc == null || !row.getContentHash().equals(doc.getContentHash())) {
+        if (
+            doc == null ||
+            !row.getContentHash().equals(doc.getContentHash()) ||
+            (row.getSourceVersion() != null && row.getSourceVersion().intValue() != doc.getDocVersion())
+        ) {
             throw new ResumeDocException(409, "PROPOSAL_STALE", "Your resume changed since this suggestion was made", Map.of());
         }
 
@@ -560,6 +575,13 @@ public class ResumeAiService {
         ResumeDocDTO dto = docService.applyAiTexts(row.getResumeId(), row.getContentHash(), texts);
         row.setStatus(ResumeAiProposal.STATUS_APPLIED);
         proposals.save(row);
+        recordActForAudit(
+            OrgAuditService.MARKETER_RESUME_AI_APPLY,
+            user,
+            row.getResumeId(),
+            "proposal=" + row.getId() + " sourceVersion=" + row.getSourceVersion() + " appliedVersion=" + doc.getDocVersion(),
+            "MEDIUM"
+        );
         repinSuggestions(user, row.getResumeId(), row.getContentHash());
         return dto;
     }
@@ -573,6 +595,7 @@ public class ResumeAiService {
         if (ResumeAiProposal.STATUS_OPEN.equals(row.getStatus())) {
             row.setStatus(ResumeAiProposal.STATUS_DISMISSED);
             proposals.save(row);
+            recordActForAudit(OrgAuditService.MARKETER_RESUME_AI_DISMISS, user, row.getResumeId(), "proposal=" + row.getId(), "LOW");
         }
     }
 
@@ -582,7 +605,9 @@ public class ResumeAiService {
         User user = currentUser();
         ResumeDoc doc = ownedDoc(user, resumeId);
         List<ProposalView> out = new ArrayList<>();
+        String actor = ResumeActAs.current().map(ResumeActAs.Scope::actorLogin).orElse(null);
         for (ResumeAiProposal p : proposals.findByUserIdAndResumeIdAndStatusOrderByCreatedAtDesc(user.getId(), resumeId, ResumeAiProposal.STATUS_OPEN)) {
+            if (actor != null && (!"rewrite".equals(p.getTask()) || !actor.equals(p.getActorLogin()))) continue;
             out.add(present(p, doc.getContentHash()));
         }
         return out;
@@ -694,11 +719,18 @@ public class ResumeAiService {
         if (changes.isEmpty()) {
             return new ProposalResult(ProposalResult.NOTHING_TO_CHANGE, null, call.usage(), null, dropped);
         }
+        for (JsonNode node : changes) {
+            if (node instanceof ObjectNode change && !change.has("after")) {
+                JsonNode alternatives = change.path("alternatives");
+                if (alternatives.isArray() && alternatives.size() > 0) change.set("after", alternatives.get(0).deepCopy());
+            }
+        }
+        String promptVersion = prompt.id() + "@" + prompt.version();
         ObjectNode result = om.createObjectNode();
         result.set("changes", changes);
         result.set("suggestions", suggestions);
         result.put("dropped", dropped);
-        result.put("prompt", prompt.id() + "@" + prompt.version());
+        result.put("prompt", promptVersion);
         if (tone != null) result.put("tone", tone);
 
         ResumeAiProposal row = new ResumeAiProposal();
@@ -711,9 +743,41 @@ public class ResumeAiService {
         row.setResultJson(result.toString());
         row.setModel(call.model());
         row.setAiCallId(call.callId());
+        row.setActorLogin(ResumeActAs.current().map(ResumeActAs.Scope::actorLogin).orElse(user.getLogin()));
+        row.setBeneficiaryLogin(user.getLogin());
+        row.setSourceVersion(doc.getDocVersion());
+        row.setPromptVersion(promptVersion);
         row = proposals.save(row);
+        recordActForAudit(
+            OrgAuditService.MARKETER_RESUME_AI_PROPOSAL,
+            user,
+            row.getResumeId(),
+            "proposal=" + row.getId() + " task=" + task.wire() + " mode=" + mode + " sourceVersion=" + row.getSourceVersion() + " prompt=" + promptVersion,
+            "MEDIUM"
+        );
         trimOpen(user.getId());
         return new ProposalResult(ProposalResult.OK, present(row, doc.getContentHash()), call.usage(), null, dropped);
+    }
+
+    /** The audit is only for a marketer's act-for window; ordinary personal and consultant AI keeps the existing trail. */
+    private void recordActForAudit(String action, User beneficiary, Long resumeId, String details, String risk) {
+        if (orgAudit == null) return;
+        ResumeActAs.current().ifPresent(scope ->
+            orgAudit.record(
+                scope.orgId(),
+                scope.actorLogin(),
+                null,
+                action,
+                OrgAuditService.TARGET_RESUME,
+                beneficiary.getLogin(),
+                String.valueOf(resumeId),
+                details,
+                null,
+                null,
+                beneficiary.getLogin(),
+                risk
+            )
+        );
     }
 
     private void trimOpen(Long userId) {

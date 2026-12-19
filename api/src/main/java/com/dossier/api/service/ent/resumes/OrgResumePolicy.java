@@ -27,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
  *   <tr><td>delete / archive</td><td>yes</td><td>no (409 MANAGED_BY_ORGANIZATION: the organization's list owns the directory row)</td><td>no (404)</td></tr>
  *   <tr><td>set primary</td><td>yes</td><td>no (409; the My Resumes page sets the organization's primary)</td><td>no (404)</td></tr>
  *   <tr><td>rename, duplicate, checkpoints, restore a version</td><td>yes</td><td>yes</td><td>no (404)</td></tr>
- *   <tr><td>AI rewrite, summary, suggestions, tailor</td><td>by plan</td><td>by licence: rewrite, summary and suggestions need {@code resume.optimization} or {@code ai.resume_tailoring}, tailoring needs {@code ai.resume_tailoring} (402 FEATURE_NOT_LICENSED otherwise)</td><td>no (404)</td></tr>
+ *   <tr><td>AI rewrite, summary, suggestions, tailor</td><td>by plan</td><td>by licence: rewrite, summary and suggestions need {@code resume.optimization} or {@code ai.resume_tailoring}, tailoring needs {@code ai.resume_tailoring} (402 FEATURE_NOT_LICENSED otherwise)</td><td>selected-line rewrite only, by the consultant's licence (402 FEATURE_NOT_LICENSED otherwise); proposals still wait for consultant approval</td></tr>
  *   <tr><td>original uploaded file</td><td>yes</td><td>yes</td><td>no (404)</td></tr>
  *   <tr><td>the resume cap</td><td>by plan</td><td>the organization license's</td><td>the consultant's, the license's</td></tr>
  *   <tr><td>submit / apply</td><td colspan="3">never: the builder has no such action in any mode</td></tr>
@@ -112,27 +112,28 @@ public class OrgResumePolicy {
 
     /**
      * The same, with the consultant's licence deciding the AI tools ({@code ai}: rewrite, summary, suggestions; {@code tailor}: tailoring); they only
-     * ever turn ON for a consultant (LICENCES-BUILD.md L2), never for act-for.
+     * ever turn ON for a consultant (LICENCES-BUILD.md L2), while act-for exposes only selected-line rewrite when the consultant's licence allows it.
      */
     public static ResumeBuilderConfigDTO.BuilderCapabilities capabilities(boolean consultantShareLinks, boolean licensedAi, boolean licensedTailor) {
         return switch (mode()) {
             case PERSONAL -> new ResumeBuilderConfigDTO.BuilderCapabilities(Mode.PERSONAL.wire(), true, true, true, true, true, true, true, true, true, true, null);
             case CONSULTANT -> new ResumeBuilderConfigDTO.BuilderCapabilities(Mode.CONSULTANT.wire(), consultantShareLinks, false, false, false, true, true, true, true, licensedAi, licensedTailor, null);
             case MARKETER_ACT_FOR -> new ResumeBuilderConfigDTO.BuilderCapabilities(
-                Mode.MARKETER_ACT_FOR.wire(), false, false, false, false, false, false, false, false, false, false, "Pending consultant approval"
+                Mode.MARKETER_ACT_FOR.wire(), false, false, false, false, false, false, false, false, licensedAi, false, "Pending consultant approval"
             );
         };
     }
 
-    /** The capabilities for this request: the organization's share-link setting and, for a consultant, what their licence carries. */
+    /** The capabilities for this request: the organization's share-link setting and the consultant account's live licence. */
     public ResumeBuilderConfigDTO.BuilderCapabilities capabilitiesForThisRequest() {
         boolean ai = false;
         boolean tailor = false;
-        if (mode() == Mode.CONSULTANT && licenses != null) {
+        Mode mode = mode();
+        if ((mode == Mode.CONSULTANT || mode == Mode.MARKETER_ACT_FOR) && licenses != null) {
             String login = com.dossier.api.security.SecurityUtils.getCurrentUserLogin().orElse(null);
             if (login != null) {
                 ai = licenses.hasAny(login, BUILDER_AI_FEATURES);
-                tailor = licenses.hasAny(login, TAILORING_FEATURES);
+                tailor = mode == Mode.CONSULTANT && licenses.hasAny(login, TAILORING_FEATURES);
             }
         }
         return capabilities(consultantShareLinksForThisRequest(), ai, tailor);
@@ -179,12 +180,13 @@ public class OrgResumePolicy {
     /**
      * Builder AI and tailoring inside an organization (LICENCES-BUILD.md L2): allowed when the consultant's own live licence carries one of
      * {@code anyOf}, else 402 {@code FEATURE_NOT_LICENSED} ("ask your admin"). A personal request is never refused here (its plan decides later), and a
-     * marketer acting for a consultant is always refused (act-for AI is a later story).
+     * marketer acting for a consultant may use the selected-line rewrite path when the consultant's live licence carries the feature. The act-for route
+     * allow-list remains the second wall: summary, suggestions and tailoring never reach this check in act-for mode.
      */
     public void requireAiLicensed(java.util.Set<String> anyOf) {
         Mode mode = mode();
         if (mode == Mode.PERSONAL) return;
-        if (mode == Mode.CONSULTANT && licenses != null) {
+        if ((mode == Mode.CONSULTANT || mode == Mode.MARKETER_ACT_FOR) && licenses != null) {
             String login = com.dossier.api.security.SecurityUtils.getCurrentUserLogin().orElse(null);
             if (login != null && licenses.hasAny(login, anyOf)) return;
         }

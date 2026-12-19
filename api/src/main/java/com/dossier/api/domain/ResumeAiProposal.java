@@ -71,6 +71,22 @@ public class ResumeAiProposal implements Serializable {
     @Column(name = "ai_call_id")
     private Long aiCallId;
 
+    /** The person who requested the proposal; differs from {@link #user} during marketer act-for. */
+    @Column(name = "actor_login", length = 50)
+    private String actorLogin;
+
+    /** The resume owner / consultant for whom the proposal was made. */
+    @Column(name = "beneficiary_login", length = 50)
+    private String beneficiaryLogin;
+
+    /** The optimistic document version the proposal read. */
+    @Column(name = "source_version")
+    private Integer sourceVersion;
+
+    /** The prompt id and version used to produce the checked result. */
+    @Column(name = "prompt_version", length = 80)
+    private String promptVersion;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -180,6 +196,38 @@ public class ResumeAiProposal implements Serializable {
 
     public void setAiCallId(Long aiCallId) {
         this.aiCallId = aiCallId;
+    }
+
+    public String getActorLogin() {
+        return actorLogin;
+    }
+
+    public void setActorLogin(String actorLogin) {
+        this.actorLogin = actorLogin;
+    }
+
+    public String getBeneficiaryLogin() {
+        return beneficiaryLogin;
+    }
+
+    public void setBeneficiaryLogin(String beneficiaryLogin) {
+        this.beneficiaryLogin = beneficiaryLogin;
+    }
+
+    public Integer getSourceVersion() {
+        return sourceVersion;
+    }
+
+    public void setSourceVersion(Integer sourceVersion) {
+        this.sourceVersion = sourceVersion;
+    }
+
+    public String getPromptVersion() {
+        return promptVersion;
+    }
+
+    public void setPromptVersion(String promptVersion) {
+        this.promptVersion = promptVersion;
     }
 
     public Instant getCreatedAt() {
