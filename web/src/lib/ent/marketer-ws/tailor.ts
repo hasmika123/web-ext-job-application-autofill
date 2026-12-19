@@ -20,7 +20,18 @@ export interface TailorProposal {
   changes: TailorChange[];
   additions: string[];
 }
-export interface TailorApplied { orgResumeId: number; resumeId: number; name: string; scoreBefore: number | null; scoreAfter: number | null; skipped: string[]; notAdded: string[]; detail: Detail | null }
+export interface TailorApplied {
+  orgResumeId: number;
+  resumeId: number;
+  name: string;
+  scoreBefore: number | null;
+  scoreAfter: number | null;
+  skipped: string[];
+  notAdded: string[];
+  sourceDocVersion: number | null;
+  finalDocVersion: number | null;
+  detail: Detail | null;
+}
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; status: number; code: string | null; message: string };
 
@@ -56,6 +67,8 @@ export function parseApplied(raw: unknown): TailorApplied | null {
     scoreAfter: num(raw.scoreAfter),
     skipped: strs(raw.skipped),
     notAdded: strs(raw.notAdded),
+    sourceDocVersion: num(raw.sourceDocVersion),
+    finalDocVersion: num(raw.finalDocVersion),
     detail: parseDetail(raw.detail),
   };
 }

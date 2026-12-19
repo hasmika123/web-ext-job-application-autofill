@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.dossier.api.domain.Resume;
+import com.dossier.api.domain.ResumeDoc;
 import com.dossier.api.domain.User;
 import com.dossier.api.domain.ent.mkt.MktOpportunity;
 import com.dossier.api.domain.ent.talent.ClientRequirement;
@@ -22,6 +23,7 @@ import com.dossier.api.domain.enumeration.OrgMemberStatus;
 import com.dossier.api.domain.enumeration.OrgRole;
 import com.dossier.api.domain.enumeration.OrgStatus;
 import com.dossier.api.domain.org.OrgMember;
+import com.dossier.api.repository.ResumeDocRepository;
 import com.dossier.api.repository.ResumeRepository;
 import com.dossier.api.repository.UserRepository;
 import com.dossier.api.repository.ent.mkt.MktOpportunityRepository;
@@ -75,10 +77,11 @@ class MktTailorServiceTest {
     RequirementSkillRepository skills = mock(RequirementSkillRepository.class);
     ResumeTailorService tailor = mock(ResumeTailorService.class);
     ResumeDocService docs = mock(ResumeDocService.class);
+    ResumeDocRepository resumeDocs = mock(ResumeDocRepository.class);
     OrgLicenseGate licenses = mock(OrgLicenseGate.class);
     MktOpportunitiesService opportunityService = mock(MktOpportunitiesService.class);
     OrgAuditService audit = mock(OrgAuditService.class);
-    MktTailorService service = new MktTailorService(scope, mock(AuthorizationService.class), opportunities, consultants, members, users, orgResumes, resumes, requirements, skills, tailor, docs, licenses, opportunityService, audit);
+    MktTailorService service = new MktTailorService(scope, mock(AuthorizationService.class), opportunities, consultants, members, users, orgResumes, resumes, resumeDocs, requirements, skills, tailor, docs, licenses, opportunityService, audit);
 
     OrgMembership me = new OrgMembership(ORG, 70L, 700L, "rahul", OrgRole.MARKETER, OrgMemberStatus.ACTIVE, OrgStatus.ACTIVE);
     MktOpportunityRow row;
@@ -141,6 +144,7 @@ class MktTailorServiceTest {
         resume.setUser(owner);
         resume.setParsedJson(STRUCTURED);
         lenient().when(resumes.findById(900L)).thenReturn(Optional.of(resume));
+        lenient().when(resumeDocs.findByResumeIdAndUserId(900L, USER)).thenReturn(Optional.empty());
     }
 
     MktOpportunityRow row(String matchStatus) {
@@ -199,6 +203,11 @@ class MktTailorServiceTest {
             """));
         current.setDocVersion(4);
         when(docs.get(950L)).thenReturn(current);
+        ResumeDoc sourceDoc = new ResumeDoc();
+        when(resumeDocs.findByResumeIdAndUserId(900L, USER)).thenReturn(Optional.of(sourceDoc));
+        ResumeDocDTO written = new ResumeDocDTO();
+        written.setDocVersion(5);
+        when(docs.put(eq(950L), eq("\"4\""), any())).thenReturn(written);
         OrgResume made = new OrgResume();
         made.setId(40L);
         made.setName("Anika - Java - Platform Engineer");
@@ -214,6 +223,8 @@ class MktTailorServiceTest {
         verify(audit).record(eq(me), eq(MktTailorService.AUDIT_TAILOR), any(), eq("ent#7#anika"), eq("40"), anyString());
         assertThat(a.scoreBefore()).isEqualTo(33);
         assertThat(a.scoreAfter()).isEqualTo(100); // Kubernetes from the kept change, Kafka ticked as true
+        assertThat(a.sourceDocVersion()).isEqualTo(1);
+        assertThat(a.finalDocVersion()).isEqualTo(5);
     }
 
     @Test

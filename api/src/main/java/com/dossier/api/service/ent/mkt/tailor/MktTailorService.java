@@ -1,6 +1,7 @@
 package com.dossier.api.service.ent.mkt.tailor;
 
 import com.dossier.api.domain.Resume;
+import com.dossier.api.domain.ResumeDoc;
 import com.dossier.api.domain.User;
 import com.dossier.api.domain.ent.talent.ClientRequirement;
 import com.dossier.api.domain.ent.talent.ConsultantProfile;
@@ -9,6 +10,7 @@ import com.dossier.api.domain.ent.talent.RequirementSkill;
 import com.dossier.api.domain.enumeration.OrgMemberStatus;
 import com.dossier.api.domain.org.OrgMember;
 import com.dossier.api.repository.ResumeRepository;
+import com.dossier.api.repository.ResumeDocRepository;
 import com.dossier.api.repository.UserRepository;
 import com.dossier.api.repository.ent.mkt.MktOpportunityRepository;
 import com.dossier.api.repository.ent.mkt.MktOpportunityRow;
@@ -87,7 +89,20 @@ public class MktTailorService {
 
     public record ApplyRequest(List<String> keep, List<String> additions, String label) {}
 
-    public record Applied(Long orgResumeId, Long resumeId, String name, Integer scoreBefore, Integer scoreAfter, List<String> applied, List<String> skipped, List<String> added, List<String> notAdded, MktOpportunitiesDTO.Detail detail) {}
+    public record Applied(
+        Long orgResumeId,
+        Long resumeId,
+        String name,
+        Integer scoreBefore,
+        Integer scoreAfter,
+        List<String> applied,
+        List<String> skipped,
+        List<String> added,
+        List<String> notAdded,
+        Integer sourceDocVersion,
+        Integer finalDocVersion,
+        MktOpportunitiesDTO.Detail detail
+    ) {}
 
     private final MktScope scope;
     private final AuthorizationService authorization;
@@ -97,6 +112,7 @@ public class MktTailorService {
     private final UserRepository users;
     private final OrgResumeRepository orgResumes;
     private final ResumeRepository resumes;
+    private final ResumeDocRepository resumeDocs;
     private final ClientRequirementRepository requirements;
     private final RequirementSkillRepository requirementSkills;
     private final ResumeTailorService tailor;
@@ -115,6 +131,7 @@ public class MktTailorService {
         UserRepository users,
         OrgResumeRepository orgResumes,
         ResumeRepository resumes,
+        ResumeDocRepository resumeDocs,
         ClientRequirementRepository requirements,
         RequirementSkillRepository requirementSkills,
         ResumeTailorService tailor,
@@ -131,6 +148,7 @@ public class MktTailorService {
         this.users = users;
         this.orgResumes = orgResumes;
         this.resumes = resumes;
+        this.resumeDocs = resumeDocs;
         this.requirements = requirements;
         this.requirementSkills = requirementSkills;
         this.tailor = tailor;
@@ -231,18 +249,24 @@ public class MktTailorService {
         List<TailoredDoc.Edit> edits = TailoredDoc.edits(stored.result(), keep, originals(structured));
         String name = label(body, srcRow, ctx.job());
         ResumeActAs.Scope actAs = new ResumeActAs.Scope(ctx.orgId(), me.login(), me.userId());
+        ResumeDoc sourceDoc = resumeDocs.findByResumeIdAndUserId(source.getId(), ctx.owner().getId()).orElse(null);
+        Integer sourceDocVersion = sourceDoc == null ? null : sourceDoc.getDocVersion();
         ObjectNode sourceSpec = om.createObjectNode().put("kind", "copy").put("fromResumeId", source.getId());
         BuiltResumeDTO built = ResumeActAs.run(ctx.owner(), actAs, () -> docs.createBuilt(null, ctx.job().getTitle(), name, sourceSpec));
         Long newResumeId = built.resume().getId();
-        TailoredDoc.Outcome outcome = ResumeActAs.run(ctx.owner(), actAs, () -> {
+        record SavedTailoring(TailoredDoc.Outcome outcome, int docVersion) {}
+        SavedTailoring saved = ResumeActAs.run(ctx.owner(), actAs, () -> {
             ResumeDocDTO current = docs.get(newResumeId);
             ObjectNode doc = (ObjectNode) current.getDoc().deepCopy();
             TailoredDoc.Outcome o = TailoredDoc.apply(doc, edits, additions);
+            int finalDocVersion = current.getDocVersion();
             if (!o.applied().isEmpty() || !o.added().isEmpty()) {
-                docs.put(newResumeId, "\"" + current.getDocVersion() + "\"", om.createObjectNode().set("doc", doc));
+                ResumeDocDTO written = docs.put(newResumeId, "\"" + current.getDocVersion() + "\"", om.createObjectNode().set("doc", doc));
+                if (written != null) finalDocVersion = written.getDocVersion();
             }
-            return o;
+            return new SavedTailoring(o, finalDocVersion);
         });
+        TailoredDoc.Outcome outcome = saved.outcome();
         OrgResume row = orgResumes.findFirstByOrgIdAndResumeIdOrderByIdAsc(ctx.orgId(), newResumeId)
             .orElseThrow(() -> new IllegalStateException("The tailored resume was not linked into the organization directory"));
 
@@ -257,9 +281,23 @@ public class MktTailorService {
         for (String a : outcome.added()) for (String t : terms) if (t.equalsIgnoreCase(a)) after.add(t);
 
         audit.record(me, AUDIT_TAILOR, OrgAuditService.TARGET_RESUME, ctx.owner().getLogin(), String.valueOf(row.getId()),
-            "consultant=" + ctx.consultant().getId() + " job=" + ctx.job().getId() + " from=" + srcRow.getId() + " changes=" + outcome.applied().size() + " added=" + outcome.added().size());
+            "consultant=" + ctx.consultant().getId() + " job=" + ctx.job().getId() + " from=" + srcRow.getId() + " sourceDocVersion=" + sourceDocVersion +
+                " finalDocVersion=" + saved.docVersion() + " changes=" + outcome.applied().size() + " added=" + outcome.added().size());
         MktOpportunitiesDTO.Detail detail = opportunityService.pinResume(me, matchId, row.getId());
-        return new Applied(row.getId(), newResumeId, row.getName(), KeywordCoverage.percent(before, terms), KeywordCoverage.percent(after, terms), outcome.applied(), outcome.skipped(), outcome.added(), outcome.notAdded(), detail);
+        return new Applied(
+            row.getId(),
+            newResumeId,
+            row.getName(),
+            KeywordCoverage.percent(before, terms),
+            KeywordCoverage.percent(after, terms),
+            outcome.applied(),
+            outcome.skipped(),
+            outcome.added(),
+            outcome.notAdded(),
+            sourceDocVersion,
+            saved.docVersion(),
+            detail
+        );
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------

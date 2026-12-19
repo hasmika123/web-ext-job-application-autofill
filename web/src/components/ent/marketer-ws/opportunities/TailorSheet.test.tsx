@@ -45,6 +45,7 @@ describe("TailorSheet", () => {
     mount();
     await settle();
     expect(screen.getByText("Built APIs on Kubernetes")).toBeTruthy();
+    expect(document.querySelector("[data-tailor-formatting-warning]")?.textContent).toMatch(/formatting.*reset/i);
     expect(document.querySelector("[data-tailor-score=before]")?.textContent).toBe("50%");
     expect(document.querySelector("[data-tailor-score=after]")?.textContent).toBe("75%"); // the rewrite is kept by default
     fireEvent.click(screen.getByLabelText("Keep the change to Senior Engineer · Acme"));

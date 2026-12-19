@@ -113,6 +113,9 @@ export default function TailorSheet({
       ) : (
         <div data-tailor-sheet className="flex flex-col gap-5 p-1">
           <p className="text-[12.5px] text-muted">Tailoring <b className="text-ink">{proposal.source.name}</b>.</p>
+          <p data-tailor-formatting-warning className="rounded-lg border border-v2-amber-ink/30 bg-v2-amber-soft/50 px-3 py-2 text-[12.5px] text-v2-amber-ink">
+            Kept rewrites replace the line&apos;s text. Any bold, italic, underline, or link formatting on that line will be reset.
+          </p>
           {proposal.scoreBefore != null && after != null ? (
             <section aria-label="Match score" className="rounded-lg border border-line bg-paper p-4">
               <div className="flex items-end gap-6">

@@ -17,7 +17,8 @@ import java.util.regex.Pattern;
  * Writes a tailoring proposal into a builder document (docs/enterprise-v2/MKT-TAILOR-BUILD.md). The proposal names changes by the structured view's
  * refs ({@code summary}, {@code e<role>b<bullet>}), and this class walks the document in exactly the order {@code ResumeDocumentProjector.toStructured}
  * does, so a ref lands on the same text it was made from. A change is applied only where the document still holds its {@code before} text, so a
- * document that moved on is never overwritten blindly. Ticked additions are appended to the first visible skills list, if there is one.
+ * document that moved on is never overwritten blindly. A kept rewrite replaces the old text and clears its inline marks, matching the resume-builder
+ * AI contract rather than leaving offsets attached to unrelated characters. Ticked additions are appended to the first visible skills list, if there is one.
  *
  * <p>Pure: it changes the given document in place and says what it did. Saving, validation and approval are the caller's.
  */
@@ -76,7 +77,7 @@ public final class TailoredDoc {
                     if (text.isEmpty()) continue;
                     if (j++ != bullet) continue;
                     if (!same(text, before)) return false;
-                    ((ObjectNode) b).put("text", after.trim());
+                    replaceText((ObjectNode) b, after);
                     return true;
                 }
                 return false;
@@ -92,11 +93,17 @@ public final class TailoredDoc {
                 String text = ResumeDocument.str(item, "text");
                 if (text.isEmpty()) continue;
                 if (ResumeDocument.isListed(item, "list") || !same(text, before)) return false;
-                ((ObjectNode) item).put("text", after.trim());
+                replaceText((ObjectNode) item, after);
                 return true;
             }
         }
         return false;
+    }
+
+    /** Rewritten text has new UTF-16 offsets, so the old formatting ranges are no longer safe to keep. */
+    private static void replaceText(ObjectNode node, String after) {
+        node.put("text", after.trim());
+        node.remove("marks");
     }
 
     private static ArrayNode firstSkillsList(ObjectNode doc) {

@@ -62,6 +62,25 @@ class TailoredDocTest {
     }
 
     @Test
+    void aRewriteClearsInlineMarksOnChangedTextButKeepsUntouchedFormatting() throws Exception {
+        ObjectNode d = doc();
+        ((ObjectNode) d.at("/sections/0/items/0")).putArray("marks").addObject().put("s", 0).put("e", 7).put("t", "b");
+        ((ObjectNode) d.at("/sections/1/items/2/bullets/0")).putArray("marks").addObject().put("s", 0).put("e", 5).put("t", "b");
+        ((ObjectNode) d.at("/sections/1/items/3/bullets/0")).putArray("marks").addObject().put("s", 0).put("e", 3).put("t", "i");
+
+        TailoredDoc.Outcome o = TailoredDoc.apply(d, List.of(
+            new TailoredDoc.Edit("e0b0", "Built APIs", "Built APIs on Kubernetes"),
+            new TailoredDoc.Edit("e0b1", "Cut latency", "Cut p99 latency"),
+            new TailoredDoc.Edit("summary", "Backend engineer.", "Backend engineer focused on reliability.")
+        ), List.of());
+
+        assertThat(o.applied()).containsExactly("e0b0", "e0b1", "summary");
+        assertThat(d.at("/sections/1/items/2/bullets/0").has("marks")).as("changed bullet formatting must not point at new text").isFalse();
+        assertThat(d.at("/sections/1/items/3/bullets/0/marks").toString()).isEqualTo("[{\"s\":0,\"e\":3,\"t\":\"i\"}]");
+        assertThat(d.at("/sections/0/items/0").has("marks")).as("changed summary formatting must not point at new text").isFalse();
+    }
+
+    @Test
     void tickedAdditionsGoIntoTheFirstSkillsListOnce() throws Exception {
         ObjectNode d = doc();
         TailoredDoc.Outcome o = TailoredDoc.apply(d, List.of(), List.of("Kubernetes", "java", " "));
