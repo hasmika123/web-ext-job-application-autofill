@@ -851,7 +851,14 @@ export default function ResumeEditor({ initial, plan, config: serverConfig, aiUs
         <PickTemplatePanel doc={doc} templateId={state.templateId} theme={state.theme} config={config} controls={presentation} disabled={state.phase === "conflict"} />
       )}
       {shownPanel === "swap" && <SwapSectionPanel doc={doc} caps={caps} dispatch={dispatch} />}
-      {shownPanel === "tailor" && <TailorPanel />}
+      {shownPanel === "tailor" && (
+        <TailorPanel
+          resumeId={resumeId}
+          resumeLabel={initial.label}
+          open={leftOpen}
+          onCreated={(createdResumeId) => router.push(env.editorHref(createdResumeId))}
+        />
+      )}
     </>
   );
 

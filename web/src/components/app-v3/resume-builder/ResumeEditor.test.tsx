@@ -451,18 +451,17 @@ describe("ResumeEditor", () => {
       expect(document.activeElement).toBe(pick);
     });
 
-    it("shows each panel with its header (the ones still to come name the story they wait for)", () => {
+    it("shows each panel with its header and the working tailoring body", () => {
       renderEditor();
-      const cases: Array<[string, string]> = [
-        ["Swap Section", "R2.2"],
-        ["Tailor to Job", "R5.8"],
-      ];
-      for (const [name, story] of cases) {
+      for (const name of ["Swap Section", "Tailor to Job"]) {
         fireEvent.click(panelButton(name));
         expect(within(leftSheet()).getByRole("heading", { name })).toBeTruthy();
-        // R2.2 filled the Swap Section body; the others still say which story they wait for.
-        if (story === "R2.2") expect(leftSheet().querySelector('[data-panel="swap"]')).toBeTruthy();
-        else expect(leftSheet().textContent).toContain(`Coming in ${story}`);
+        if (name === "Swap Section") expect(leftSheet().querySelector('[data-panel="swap"]')).toBeTruthy();
+        else {
+          expect(leftSheet().querySelector('[data-panel="tailor"]')).toBeTruthy();
+          expect(leftSheet().textContent).toContain("Tracked applications");
+          expect(leftSheet().textContent).not.toContain("Coming in R5.8");
+        }
       }
     });
 
