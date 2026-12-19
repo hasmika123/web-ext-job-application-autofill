@@ -54,6 +54,7 @@
     noForm: "No application form found on this page yet",
     unsupported: "Kiwiply can't run on this site automatically",
     profileEmpty: "Your Kiwiply profile is empty",
+    resumeNotReady: "Resume not ready",
     fillFailed: "The fill panel could not open",
     tabFailed: "The tab could not be opened",
     stopped: "Batch stopped before this tab opened",
@@ -65,7 +66,13 @@
     [REASON.noForm]: "Open the application form on this tab, then click the Kiwiply icon.",
     [REASON.unsupported]: "Click the Kiwiply icon on this tab to fill it yourself.",
     [REASON.profileEmpty]: "Complete your profile on the Kiwiply web app first.",
+    [REASON.resumeNotReady]: "Restore the selected resume or choose another resume before preparing this opening.",
   };
+
+  function helpFor(reason) {
+    if (typeof reason === "string" && reason.indexOf(REASON.resumeNotReady + ":") === 0) return REASON_HELP[REASON.resumeNotReady];
+    return REASON_HELP[reason] || "";
+  }
 
   function posInt(v) { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : null; }
   function text(v, max) {
@@ -717,7 +724,7 @@
   function summarize(st) {
     const jobs = (st.jobs || []).map((j) => ({
       matchId: j.matchId, title: j.title, company: j.company, state: j.state, reason: j.reason || "",
-      help: REASON_HELP[j.reason] || "", tabOpen: j.tabId != null,
+      help: helpFor(j.reason), tabOpen: j.tabId != null,
       missingCount: Number.isInteger(j.missingCount) && j.missingCount > 0 ? j.missingCount : 0,
     }));
     const n = (f) => jobs.filter(f).length;
@@ -805,6 +812,14 @@
       if (!forms.length) return { outcome: "NEEDS_INPUT", reason: REASON.noForm };
 
       const m = (await deps.loadMirror(job)) || {}; // job.resumeId: the resume to attach on this job
+      if (m.resumeBlocked) {
+        const id = m.resumeBlocked.resumeId == null ? "unknown" : String(m.resumeBlocked.resumeId);
+        const label = text(m.resumeBlocked.label, 120);
+        return {
+          outcome: "NEEDS_INPUT",
+          reason: `${REASON.resumeNotReady}: resume ${id}${label ? ` (${label})` : ""} could not be loaded`,
+        };
+      }
       const bio = m.bio || null;
       if (!bio || !(bio.firstName || bio.lastName || bio.email)) return { outcome: "NEEDS_INPUT", reason: REASON.profileEmpty };
       // In front for its fill (see above). Best effort: a tab that cannot be activated is filled where it is.

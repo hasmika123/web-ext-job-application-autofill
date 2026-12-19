@@ -621,6 +621,31 @@ const SESSION = { access: "a", refresh: "r", kind: "ENTERPRISE", orgId: 7, orgNa
     eq("resumeId: the mirror loader is asked for that job's resume, and for the usual pick otherwise", seen, [12, undefined]);
   }
   {
+    const blocked = prepRig({
+      mirror: {
+        bio: { firstName: "Cora", email: "c@x.test" },
+        resume: null,
+        file: null,
+        resumeRef: null,
+        resumeBlocked: { resumeId: 12, label: "Tailored for Acme" },
+      },
+    });
+    const res = await blocked.prep.prepare(1, { matchId: 1, resumeId: 12 }, BATCH);
+    eq("prepare: an unavailable pinned resume blocks before filling", res, {
+      outcome: "NEEDS_INPUT",
+      reason: "Resume not ready: resume 12 (Tailored for Acme) could not be loaded",
+    });
+    ok("prepare: an unavailable pinned resume never sends a fill", !blocked.sent.some((s) => s.m.type === "JAF_BATCH_FILL"));
+    const summary = PB.summarize({
+      sessionId: BATCH.sessionId,
+      orgId: BATCH.orgId,
+      stopped: false,
+      jobs: [{ matchId: 1, title: "Acme", company: "Acme", state: "NEEDS_INPUT", reason: res.reason, tabId: 101, missingCount: 0 }],
+    });
+    eq("prepare: panel reason keeps the exact pinned resume", summary.jobs[0].reason, res.reason);
+    ok("prepare: panel gives recovery guidance for the pinned resume", /Restore the selected resume/.test(summary.jobs[0].help));
+  }
+  {
     eq("prepare: sign-in wall -> NEEDS_INPUT, no fill sent", (await (async () => { const r = prepRig({ kind: "signin" }); const x = await r.prep.prepare(1, { matchId: 1 }, BATCH); return [x, r.sent.some((s) => s.m.type === "JAF_BATCH_FILL")]; })()), [{ outcome: "NEEDS_INPUT", reason: PB.REASON.signin }, false]);
     eq("prepare: CAPTCHA page -> NEEDS_INPUT, no fill sent", (await (async () => { const r = prepRig({ kind: "captcha" }); const x = await r.prep.prepare(1, { matchId: 1 }, BATCH); return [x, r.sent.some((s) => s.m.type === "JAF_BATCH_FILL")]; })()), [{ outcome: "NEEDS_INPUT", reason: PB.REASON.captcha }, false]);
     eq("prepare: unsupported site (cannot inject) -> NEEDS_INPUT", await prepRig({ injectFails: true }).prep.prepare(1, { matchId: 1 }, BATCH), { outcome: "NEEDS_INPUT", reason: PB.REASON.unsupported });

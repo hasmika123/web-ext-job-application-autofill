@@ -601,6 +601,14 @@ async function loadBatchMirror(job) {
   if (job && job.resumeId) {
     const pinned = await loadPinnedResume(J, resumes, job.resumeId);
     if (pinned) return { bio, ...pinned };
+    const requested = (resumes || []).find((r) => r && r.serverId != null && String(r.serverId) === String(job.resumeId));
+    return {
+      bio,
+      resume: null,
+      file: null,
+      resumeRef: null,
+      resumeBlocked: { resumeId: Number(job.resumeId), label: requested && requested.label ? requested.label : "" },
+    };
   }
   let resume = J.sync.chooseResume(resumes, settings.lastResumeId);
   // A resume created on the web has its PDF on the server only: fetch it once so the form gets it too.
@@ -632,6 +640,7 @@ async function loadBatchMirror(job) {
 // resume only: GET /api/resumes/{id}/file is owner-only). Null when it cannot be had: the caller then falls back to the usual pick.
 async function loadPinnedResume(J, resumes, resumeId) {
   let resume = (resumes || []).find((r) => r && r.serverId != null && String(r.serverId) === String(resumeId)) || null;
+  if (resume && resume.archived) return null;
   let provider = null;
   try { provider = await trackingProvider(); } catch (e) { provider = null; }
   if (resume && !resume.hasFile && provider) {
