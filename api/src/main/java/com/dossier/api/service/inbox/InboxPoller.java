@@ -6,6 +6,7 @@ import com.dossier.api.repository.InboxConnectionRepository;
 import com.dossier.api.repository.UserRepository;
 import com.dossier.api.domain.enumeration.OrgMemberStatus;
 import com.dossier.api.repository.org.OrgMemberRepository;
+import com.dossier.api.service.privacy.JobLeaseService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +33,8 @@ public class InboxPoller {
     private static final Logger LOG = LoggerFactory.getLogger(InboxPoller.class);
     static final Duration ROUND = Duration.ofMinutes(15);
     static final Duration MAX_BACKOFF = Duration.ofHours(6);
+    private static final String LEASE_NAME = "inbox:poll";
+    private static final Duration LEASE_TTL = Duration.ofMinutes(30);
 
     private final InboxConnectionRepository connections;
     private final UserRepository users;
@@ -40,6 +43,7 @@ public class InboxPoller {
     private final InboxService service;
     private final InboxSyncService sync;
     private final SecretBox box;
+    private final JobLeaseService leases;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     public InboxPoller(
@@ -49,7 +53,8 @@ public class InboxPoller {
         OrgMemberRepository members,
         InboxService service,
         InboxSyncService sync,
-        SecretBox box
+        SecretBox box,
+        JobLeaseService leases
     ) {
         this.connections = connections;
         this.users = users;
@@ -58,23 +63,29 @@ public class InboxPoller {
         this.service = service;
         this.sync = sync;
         this.box = box;
+        this.leases = leases;
     }
 
     @Scheduled(cron = "${dossier.inbox.poll-cron:0 */15 * * * *}", zone = "UTC")
     public void poll() {
         if (!box.usable() || !running.compareAndSet(false, true)) return;
         try {
-            Instant now = Instant.now();
-            int read = 0;
-            for (InboxConnection c : connections.findAll()) {
-                if (!reconcile(c) || !due(c, now)) continue;
-                sync.sync(c.getUserId());
-                read++;
-            }
-            if (read > 0) LOG.info("Read {} connected inbox(es)", read);
+            leases.withLease(LEASE_NAME, LEASE_TTL, Instant.now(), this::pollDueConnections, read -> "read=" + read);
         } finally {
             running.set(false);
         }
+    }
+
+    private int pollDueConnections() {
+        Instant now = Instant.now();
+        int read = 0;
+        for (InboxConnection c : connections.findAll()) {
+            if (!reconcile(c) || !due(c, now)) continue;
+            sync.sync(c.getUserId());
+            read++;
+        }
+        if (read > 0) LOG.info("Read {} connected inbox(es)", read);
+        return read;
     }
 
     /**

@@ -15,6 +15,7 @@ import com.dossier.api.domain.org.OrgMember;
 import com.dossier.api.repository.InboxConnectionRepository;
 import com.dossier.api.repository.UserRepository;
 import com.dossier.api.repository.org.OrgMemberRepository;
+import com.dossier.api.service.privacy.JobLeaseService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +46,7 @@ class InboxPollerReconcileTest {
         u.setId(USER);
         u.setLogin("anika");
         when(users.findById(USER)).thenReturn(Optional.of(u));
-        poller = new InboxPoller(connections, users, entitlement, members, service, sync, mock(SecretBox.class));
+        poller = new InboxPoller(connections, users, entitlement, members, service, sync, mock(SecretBox.class), mock(JobLeaseService.class));
         c = new InboxConnection(USER);
         c.setStatus(InboxConnection.CONNECTED);
         c.setConnectedViaOrgId(ORG);
