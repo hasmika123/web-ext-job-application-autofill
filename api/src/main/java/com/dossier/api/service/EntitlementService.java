@@ -7,7 +7,11 @@ import com.dossier.api.security.SecurityUtils;
 import com.dossier.api.service.billing.StripeGateway;
 import com.dossier.api.service.dto.PlanDTO;
 import com.dossier.api.service.entitlement.EntitlementSet;
+import com.dossier.api.service.entitlement.EntitlementContext;
+import com.dossier.api.service.entitlement.EntitlementDecision;
+import com.dossier.api.service.entitlement.EntitlementRequest;
 import com.dossier.api.service.entitlement.FeatureKeys;
+import com.dossier.api.service.entitlement.OrganizationEntitlementService;
 import com.dossier.api.service.entitlement.PersonalFeatureMap;
 import com.dossier.api.service.entitlement.PlanResolver;
 import com.dossier.api.service.entitlement.ShadowComparator;
@@ -97,6 +101,32 @@ public class EntitlementService {
     @Autowired(required = false)
     public void setServiceLocks(com.dossier.api.service.retirement.ServiceLockService locks) {
         this.locks = locks;
+    }
+
+    /** Organization entitlement engine (X5.6); optional so existing personal tests and callers stay unchanged. */
+    private OrganizationEntitlementService organizationEntitlements;
+
+    @Autowired(required = false)
+    public void setOrganizationEntitlements(OrganizationEntitlementService organizationEntitlements) {
+        this.organizationEntitlements = organizationEntitlements;
+    }
+
+    /** The central organization entitlement check. Personal signatures above remain the compatibility surface. */
+    public EntitlementDecision check(EntitlementRequest request) {
+        if (organizationEntitlements == null) throw new IllegalStateException("organization entitlement engine is not configured");
+        return organizationEntitlements.check(request);
+    }
+
+    /** Throwing form of {@link #check(EntitlementRequest)}. */
+    public void require(EntitlementRequest request) {
+        if (organizationEntitlements == null) throw new IllegalStateException("organization entitlement engine is not configured");
+        organizationEntitlements.require(request);
+    }
+
+    /** Access-only organization query for menus and workspace discovery; it never reserves usage. */
+    public boolean has(EntitlementContext context, String featureKey) {
+        if (organizationEntitlements == null) return false;
+        return organizationEntitlements.has(context, featureKey);
     }
 
     /** How a feature stands for one account (docs/subscriptions/11 section 7.2): held, locked read-only after a retirement, or simply not part of the plan. */

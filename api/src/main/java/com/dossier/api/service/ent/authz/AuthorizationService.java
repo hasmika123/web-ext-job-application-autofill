@@ -75,6 +75,21 @@ public class AuthorizationService {
 
     @Transactional(readOnly = true)
     public AuthzDecision authorize(AuthzRequest request) {
+        return authorize(request, true);
+    }
+
+    /**
+     * Runs steps 1-5 and returns the resolved decision before assignment. The
+     * organization entitlement service uses this seam so allowance can be
+     * reserved before the step-9 assignment check, as required by the
+     * enterprise permission contract.
+     */
+    @Transactional(readOnly = true)
+    public AuthzDecision authorizeBeforeAssignment(AuthzRequest request) {
+        return authorize(request, false);
+    }
+
+    private AuthzDecision authorize(AuthzRequest request, boolean includeAssignment) {
         Long orgId = request == null ? null : request.orgId();
         List<String> asked = request == null ? List.of() : request.permissionKeys();
         if (request == null || orgId == null) return AuthzDecision.deny(orgId, AuthzReason.NOT_MEMBER, asked);
@@ -129,6 +144,8 @@ public class AuthorizationService {
             }
         }
 
+        if (!includeAssignment) return AuthzDecision.allow(orgId, me, target, keys, held);
+
         // ---- 6-8. module, licence, allowance (hooks) ---------------------------------------------------------------
         AuthzStep.Context ctx = new AuthzStep.Context(request, me, held, target);
         Optional<AuthzReason> hook = runHooks(ctx, 6, 8);
@@ -152,6 +169,36 @@ public class AuthorizationService {
         if (hook.isPresent()) return refuse(orgId, hook.get(), asked);
 
         return AuthzDecision.allow(orgId, me, target, keys, held);
+    }
+
+    /**
+     * Applies only step 9 to a decision returned by
+     * {@link #authorizeBeforeAssignment(AuthzRequest)}. It deliberately does
+     * not re-run steps 1-8, which lets the entitlement service release a
+     * reservation if the assignment check refuses the operation.
+     */
+    @Transactional(readOnly = true)
+    public AuthzDecision authorizeAssignment(AuthzRequest request, AuthzDecision preAssignment) {
+        if (request == null || preAssignment == null || !preAssignment.allowed()) {
+            throw new IllegalArgumentException("an allowed pre-assignment decision is required");
+        }
+        Long orgId = preAssignment.orgId();
+        Long target = preAssignment.beneficiaryMemberId();
+        var me = preAssignment.membership();
+        if (me == null) return refuse(orgId, AuthzReason.NOT_MEMBER, preAssignment.permissionKeys());
+
+        boolean forSomeoneElse = target != null && !target.equals(me.memberId());
+        if (forSomeoneElse) {
+            for (Map.Entry<String, PermissionScope> e : preAssignment.scopes().entrySet()) {
+                var kinds = EntPermissions.actingKinds(e.getKey());
+                if (kinds.isEmpty()) continue;
+                boolean wideRead = request.operation() == AuthzOperation.READ && e.getValue().covers(PermissionScope.TEAM);
+                if (!wideRead && !assignments.isActingFor(orgId, me.memberId(), target, kinds)) {
+                    return refuse(orgId, AuthzReason.NOT_ASSIGNED, preAssignment.permissionKeys());
+                }
+            }
+        }
+        return preAssignment;
     }
 
     private Optional<AuthzReason> runHooks(AuthzStep.Context ctx, int from, int to) {

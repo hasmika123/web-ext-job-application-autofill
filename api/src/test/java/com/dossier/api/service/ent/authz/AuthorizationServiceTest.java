@@ -256,6 +256,20 @@ class AuthorizationServiceTest {
         assertThat(service.authorize(ask(sarah, AuthzOperation.WRITE, Beneficiary.SELF, null, "submissions.prepare")).allowed()).isTrue();
     }
 
+    @Test
+    void entitlementFlowCanCheckAssignmentAfterThePreAssignmentDecision() {
+        assignments.add(SARAH, ANIKA, AssignmentKind.PRIMARY); // gives Marcus's TEAM scope a row to reach at step 5
+        OrgMembership marcus = as(RoleTemplates.MARKETING_MANAGER, MARCUS, OrgStatus.ACTIVE);
+        AuthzRequest request = ask(marcus, AuthzOperation.WRITE, Beneficiary.PATH_MEMBER, ANIKA, "submissions.prepare");
+
+        AuthzDecision beforeAssignment = service.authorizeBeforeAssignment(request);
+        assertThat(beforeAssignment.allowed()).isTrue();
+        assertRefused(service.authorizeAssignment(request, beforeAssignment), AuthzReason.NOT_ASSIGNED);
+
+        assignments.add(MARCUS, ANIKA, AssignmentKind.PRIMARY);
+        assertThat(service.authorizeAssignment(request, beforeAssignment).allowed()).isTrue();
+    }
+
     // ---- the hooks (steps 6-8, 10, 11) ------------------------------------------------------------------------------
 
     private AuthzStep hook(int step, AuthzReason refuse, List<String> trace) {
