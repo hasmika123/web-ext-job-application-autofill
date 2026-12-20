@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  boardQueryString, createSubmission, DEFAULT_QUERY, fetchSubmissions, logoFor, pageWindow, parseBoard, parseDetail, parseRow, photoFor, recordStatus, withdrawSubmission,
+  boardQueryString, createSubmission, DEFAULT_QUERY, fetchResumeOptions, fetchSubmissions, logoFor, pageWindow, parseBoard, parseDetail, parseResumeOptions, parseRow, photoFor, recordStatus, withdrawSubmission,
 } from "./submissions";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -66,6 +66,32 @@ describe("boardQueryString", () => {
     expect(q.get("jobTitle")).toBe("Data Analyst");
     expect(q.get("approval")).toBe("APPROVED");
     expect(q.get("page")).toBe("2");
+  });
+});
+
+describe("resume options", () => {
+  it("parses approved resume choices and the server-selected default", () => {
+    expect(parseResumeOptions({
+      resumes: [{ id: 7, name: "Base resume", version: "v3", primary: true, pinned: true }, { id: "bad", name: "Ignored" }],
+      defaultResumeId: 7,
+    })).toEqual({
+      resumes: [{ id: 7, name: "Base resume", version: "v3", primary: true, pinned: true }],
+      defaultResumeId: 7,
+    });
+    expect(parseResumeOptions(null)).toBeNull();
+  });
+
+  it("fetches resume options for the selected consultant and job", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ resumes: [{ id: 7, name: "Base resume", version: "v3", primary: true, pinned: false }], defaultResumeId: 7 }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await fetchResumeOptions(2, 4, 11)).toEqual({
+      resumes: [{ id: 7, name: "Base resume", version: "v3", primary: true, pinned: false }],
+      defaultResumeId: 7,
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/orgs/2/mkt/submissions/options/resumes?consultantId=4&requirementId=11",
+      expect.objectContaining({ headers: { accept: "application/json" } }),
+    );
   });
 });
 

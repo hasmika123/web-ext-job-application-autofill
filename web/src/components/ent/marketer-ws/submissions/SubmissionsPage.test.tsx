@@ -66,6 +66,9 @@ function stubFetch(handlers: Record<string, (init?: RequestInit) => Response> = 
     calls.push({ url, method, body: typeof init?.body === "string" ? init.body : null });
     const key = `${method} ${url.split("?")[0]}`;
     if (handlers[key]) return handlers[key](init);
+    if (method === "GET" && url.includes("/mkt/submissions/options/resumes")) {
+      return json(200, { resumes: [{ id: 501, name: "Alex resume", version: "v3", primary: true, pinned: true }], defaultResumeId: 501 });
+    }
     if (method === "GET" && url.includes("/mkt/submissions/options")) {
       return json(200, { consultants: [{ id: 1, name: "Alex Morgan", role: "Java Developer" }], jobs: [{ id: 11, title: "Senior Java Developer", code: "JOB-1011", client: "TechCorp" }] });
     }
@@ -240,11 +243,12 @@ describe("SubmissionsPage", () => {
     fireEvent.click(await screen.findByRole("option", { name: /Alex Morgan/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Job" }));
     fireEvent.click(await screen.findByRole("option", { name: /Senior Java Developer/ }));
+    await within(dialog).findByRole("button", { name: "Resume" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create draft" }));
     await screen.findByText(/Draft prepared for Sophia Patel/);
     const post = calls.find((c) => c.method === "POST");
     expect(post?.url).toBe("/api/orgs/2/mkt/submissions");
-    expect(JSON.parse(post?.body ?? "{}")).toEqual({ consultantId: 1, requirementId: 11 });
+    expect(JSON.parse(post?.body ?? "{}")).toEqual({ consultantId: 1, requirementId: 11, resumeId: 501 });
   });
 
   describe("the duplicate and cap guards (Sprint 2 / B1)", () => {
@@ -259,6 +263,7 @@ describe("SubmissionsPage", () => {
       fireEvent.click(await screen.findByRole("option", { name: /Alex Morgan/ }));
       fireEvent.click(within(dialog).getByRole("button", { name: "Job" }));
       fireEvent.click(await screen.findByRole("option", { name: /Senior Java Developer/ }));
+      await within(dialog).findByRole("button", { name: "Resume" });
       return dialog;
     }
 
@@ -280,7 +285,10 @@ describe("SubmissionsPage", () => {
       fireEvent.click(go);
       await screen.findByText(/Draft prepared for Sophia Patel/);
       const posts = calls.filter((c) => c.method === "POST").map((c) => JSON.parse(c.body ?? "{}"));
-      expect(posts).toEqual([{ consultantId: 1, requirementId: 11 }, { consultantId: 1, requirementId: 11, confirmDuplicate: true, duplicateReason: "The client asked for both vendors" }]);
+      expect(posts).toEqual([
+        { consultantId: 1, requirementId: 11, resumeId: 501 },
+        { consultantId: 1, requirementId: 11, resumeId: 501, confirmDuplicate: true, duplicateReason: "The client asked for both vendors" },
+      ]);
     });
 
     it("choosing another job drops the warning, because it belonged to one pair", async () => {

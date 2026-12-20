@@ -213,6 +213,29 @@ export interface SubmissionOptions {
   jobs: { id: number; title: string; code: string; client: string }[];
 }
 
+export interface SubmissionResumeOption {
+  id: number;
+  name: string;
+  version: string;
+  primary: boolean;
+  pinned: boolean;
+}
+
+export interface SubmissionResumeOptions {
+  resumes: SubmissionResumeOption[];
+  defaultResumeId: number | null;
+}
+
+export function parseResumeOptions(raw: unknown): SubmissionResumeOptions | null {
+  if (!isObj(raw)) return null;
+  return {
+    resumes: arr(raw.resumes)
+      .map((r) => ({ id: num(r.id), name: str(r.name, "Resume"), version: str(r.version, "v1"), primary: r.primary === true, pinned: r.pinned === true }))
+      .filter((r) => r.id > 0),
+    defaultResumeId: numOrNull(raw.defaultResumeId),
+  };
+}
+
 /** The New Submission dialog's choices (the consultants you are assigned to, open jobs); null when it could not load. */
 export async function fetchOptions(orgId: number | string, signal?: AbortSignal): Promise<SubmissionOptions | null> {
   try {
@@ -224,6 +247,18 @@ export async function fetchOptions(orgId: number | string, signal?: AbortSignal)
       consultants: arr(raw.consultants).map((c) => ({ id: num(c.id), name: str(c.name), role: str(c.role) })),
       jobs: arr(raw.jobs).map((j) => ({ id: num(j.id), title: str(j.title), code: str(j.code), client: str(j.client) })),
     };
+  } catch {
+    return null;
+  }
+}
+
+/** Approved/current resume choices for the selected consultant and job. */
+export async function fetchResumeOptions(orgId: number | string, consultantId: number, requirementId: number, signal?: AbortSignal): Promise<SubmissionResumeOptions | null> {
+  try {
+    const q = new URLSearchParams({ consultantId: String(consultantId), requirementId: String(requirementId) });
+    const res = await fetch(`/api/orgs/${orgId}/mkt/submissions/options/resumes?${q}`, { headers: { accept: "application/json" }, cache: "no-store", signal });
+    if (!res.ok) return null;
+    return parseResumeOptions(await res.json().catch(() => null));
   } catch {
     return null;
   }

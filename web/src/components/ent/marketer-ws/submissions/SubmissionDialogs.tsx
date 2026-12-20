@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog, Input, Select, Skeleton } from "@kiwiply/ui";
 import {
-  createSubmission, dateText, fetchOptions, fetchSubmission, shortDate,
-  type SubmissionDetail, type SubmissionOptions, type SubmissionRow,
+  createSubmission, dateText, fetchOptions, fetchResumeOptions, fetchSubmission, shortDate,
+  type SubmissionDetail, type SubmissionOptions, type SubmissionResumeOptions, type SubmissionRow,
 } from "@/lib/ent/marketer-ws/submissions";
 import { DUPLICATE_WARNING, plainRefusal } from "@/lib/ent/marketer-ws/duplicate";
 import { DuplicateNotice, useDuplicateAsk } from "../DuplicateConfirm";
@@ -21,6 +21,9 @@ export function NewSubmissionDialog({ orgId, open, onClose, onCreated }: { orgId
   const [failed, setFailed] = useState(false);
   const [consultantId, setConsultantId] = useState("");
   const [jobId, setJobId] = useState("");
+  const [resumeId, setResumeId] = useState("");
+  const [resumeChoices, setResumeChoices] = useState<SubmissionResumeOptions | null>(null);
+  const [resumeLoading, setResumeLoading] = useState(false);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +39,9 @@ export function NewSubmissionDialog({ orgId, open, onClose, onCreated }: { orgId
       setError(null);
       setConsultantId("");
       setJobId("");
+      setResumeId("");
+      setResumeChoices(null);
+      setResumeLoading(false);
       setNote("");
       resetDup();
       void fetchOptions(orgId, ctl.signal).then((o) => {
@@ -51,11 +57,31 @@ export function NewSubmissionDialog({ orgId, open, onClose, onCreated }: { orgId
     };
   }, [open, orgId, resetDup]);
 
+  useEffect(() => {
+    if (!open || !consultantId || !jobId) {
+      return;
+    }
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      setResumeLoading(true);
+      void fetchResumeOptions(orgId, Number(consultantId), Number(jobId), ctl.signal).then((o) => {
+        if (ctl.signal.aborted) return;
+        setResumeChoices(o);
+        setResumeId(o?.defaultResumeId == null ? "" : String(o.defaultResumeId));
+        setResumeLoading(false);
+      });
+    }, 0);
+    return () => {
+      clearTimeout(t);
+      ctl.abort();
+    };
+  }, [open, orgId, consultantId, jobId]);
+
   const submit = async () => {
-    if (!consultantId || !jobId || saving) return;
+    if (!consultantId || !jobId || !resumeId || saving) return;
     setSaving(true);
     setError(null);
-    const r = await createSubmission(orgId, { consultantId: Number(consultantId), requirementId: Number(jobId), ...(note.trim() ? { note: note.trim() } : {}) }, dup.confirm);
+    const r = await createSubmission(orgId, { consultantId: Number(consultantId), requirementId: Number(jobId), resumeId: Number(resumeId), ...(note.trim() ? { note: note.trim() } : {}) }, dup.confirm);
     setSaving(false);
     if (r.ok) onCreated(r.data);
     else if (r.code === DUPLICATE_WARNING) dup.ask({ code: r.code, error: plainRefusal(r), findings: r.findings }); // ask for a reason, then create the draft anyway
@@ -76,7 +102,7 @@ export function NewSubmissionDialog({ orgId, open, onClose, onCreated }: { orgId
           <Button variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="accent" size="sm" disabled={!consultantId || !jobId || saving || dup.needsReason} onClick={() => void submit()}>
+          <Button variant="accent" size="sm" disabled={!consultantId || !jobId || !resumeId || saving || dup.needsReason} onClick={() => void submit()}>
             {saving ? "Creating…" : dup.dup ? "Create draft anyway" : "Create draft"}
           </Button>
         </>
@@ -101,6 +127,9 @@ export function NewSubmissionDialog({ orgId, open, onClose, onCreated }: { orgId
               value={consultantId}
               onChange={(v) => {
                 setConsultantId(v);
+                setResumeId("");
+                setResumeChoices(null);
+                setResumeLoading(false);
                 dup.reset(); // a warning belongs to one consultant and job
               }}
               options={options.consultants.map((c) => ({ value: String(c.id), label: c.role ? `${c.name} - ${c.role}` : c.name }))}
@@ -114,11 +143,38 @@ export function NewSubmissionDialog({ orgId, open, onClose, onCreated }: { orgId
               value={jobId}
               onChange={(v) => {
                 setJobId(v);
+                setResumeId("");
+                setResumeChoices(null);
+                setResumeLoading(false);
                 dup.reset();
               }}
               options={options.jobs.map((j) => ({ value: String(j.id), label: `${j.title} - ${j.client} (${j.code})` }))}
             />
           </label>
+          {consultantId && jobId ? (
+            resumeLoading ? (
+              <Skeleton aria-label="Loading approved resumes" className="h-10 w-full" />
+            ) : resumeChoices?.resumes.length ? (
+              <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink-soft">
+                Resume for this submission
+                <Select
+                  aria-label="Resume"
+                  placeholder="Choose an approved resume"
+                  value={resumeId}
+                  onChange={setResumeId}
+                  options={resumeChoices.resumes.map((r) => ({
+                    value: String(r.id),
+                    label: `${r.name} (${r.version})${r.pinned ? " - Pinned to this job" : r.primary ? " - Primary" : ""}`,
+                  }))}
+                />
+                <span className="text-[12px] font-normal text-muted">Only approved, current resume versions can be recorded for a client package.</span>
+              </label>
+            ) : (
+              <p className="text-[13.5px] text-muted">
+                {resumeChoices === null ? "The approved resumes didn't load. Close this and try again." : "No approved resumes are available for this consultant."}
+              </p>
+            )
+          ) : null}
           <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink-soft">
             Note (optional)
             <Input aria-label="Note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why this consultant fits" />
