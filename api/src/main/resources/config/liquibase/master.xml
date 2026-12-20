@@ -167,5 +167,6 @@
     <include file="config/liquibase/changelog/20261211010000_resume_ai_act_for.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261211020000_resume_pdf_pages.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261219010000_org_resume_archive.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261220010000_mkt_submission_live_pair.xml" relativeToChangelogFile="false"/>
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->
 </databaseChangeLog>

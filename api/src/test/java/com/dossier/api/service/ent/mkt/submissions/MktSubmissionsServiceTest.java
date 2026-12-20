@@ -48,6 +48,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataIntegrityViolationException;
 
 /**
  * Plain-Mockito tests of the Submissions service (no database): scope filtering (an unassigned consultant never appears and is a 404), empty states, KPI
@@ -85,6 +86,11 @@ class MktSubmissionsServiceTest {
     void setUp() {
         service = new MktSubmissionsService(scope, authorization, repo, events, views, audit, new com.dossier.api.service.ent.applications.EntChangeActors(org.mockito.Mockito.mock(com.dossier.api.repository.ent.EntChangeActorRepository.class), org.mockito.Mockito.mock(com.dossier.api.repository.UserRepository.class)), Clock.fixed(NOW, ZoneOffset.UTC));
         when(repo.save(any(MktSubmission.class))).thenAnswer(i -> {
+            MktSubmission s = i.getArgument(0);
+            if (s.getId() == null) s.setId(100L);
+            return s;
+        });
+        when(repo.saveAndFlush(any(MktSubmission.class))).thenAnswer(i -> {
             MktSubmission s = i.getArgument(0);
             if (s.getId() == null) s.setId(100L);
             return s;
@@ -436,7 +442,7 @@ class MktSubmissionsServiceTest {
         assertThat(row.resume().version()).isEqualTo("v3.0");
         assertThat(row.actions()).containsExactly("REQUEST_APPROVAL", "WITHDRAW");
         ArgumentCaptor<MktSubmission> cap = ArgumentCaptor.forClass(MktSubmission.class);
-        verify(repo).save(cap.capture());
+        verify(repo).saveAndFlush(cap.capture());
         assertThat(cap.getValue().getSubmittedOn()).as("nothing was submitted").isNull();
         assertThat(cap.getValue().getPreparedByMemberId()).isEqualTo(7L);
         assertThat(saved).extracting(MktSubmissionEvent::getKind).containsExactly("CREATED");
@@ -463,7 +469,7 @@ class MktSubmissionsServiceTest {
         service.create(me, new CreateRequest(1L, 11L, null, null));
 
         ArgumentCaptor<MktSubmission> cap = ArgumentCaptor.forClass(MktSubmission.class);
-        verify(repo).save(cap.capture());
+        verify(repo).saveAndFlush(cap.capture());
         assertThat(cap.getValue().getResumeId()).isEqualTo(9L);
         assertThat(cap.getValue().getResumeVersion()).isEqualTo(4);
     }
@@ -482,7 +488,7 @@ class MktSubmissionsServiceTest {
 
         assertThatThrownBy(() -> service.create(me, new CreateRequest(1L, 11L, 9L, null)))
             .isInstanceOfSatisfying(OrgException.class, e -> assertThat(e.getCode()).isEqualTo("RESUME_NOT_APPROVED"));
-        verify(repo, never()).save(any(MktSubmission.class));
+        verify(repo, never()).saveAndFlush(any(MktSubmission.class));
     }
 
     @Test
@@ -536,7 +542,7 @@ class MktSubmissionsServiceTest {
         theirs.setConsultantId(2L);
         when(repo.findResume(ORG, 8L)).thenReturn(Optional.of(theirs));
         assertThatThrownBy(() -> service.create(me, new CreateRequest(1L, 11L, 8L, null))).isInstanceOf(OrgNotFoundException.class);
-        verify(repo, never()).save(any(MktSubmission.class));
+        verify(repo, never()).saveAndFlush(any(MktSubmission.class));
     }
 
     @Test
@@ -549,7 +555,31 @@ class MktSubmissionsServiceTest {
             .isInstanceOfSatisfying(OrgException.class, e -> assertThat(e.getCode()).isEqualTo("SUBMISSION_EXISTS"));
         assertThatThrownBy(() -> service.create(me, new CreateRequest(1L, 11L, null, "SSN 123-45-6789"))).isInstanceOf(SensitiveContentException.class);
         assertThatThrownBy(() -> service.create(me, new CreateRequest(null, 11L, null, null))).isInstanceOf(OrgException.class);
-        verify(repo, never()).save(any(MktSubmission.class));
+        verify(repo, never()).saveAndFlush(any(MktSubmission.class));
+    }
+
+    @Test
+    void createTurnsTheLivePairConstraintRaceIntoTheNormalDuplicateConflict() {
+        writable(assigned(1L));
+        when(repo.findConsultant(ORG, 1L)).thenReturn(Optional.of(consultant(1, "Alex Morgan", "Java Developer")));
+        when(repo.findRequirement(ORG, 11L)).thenReturn(Optional.of(job(11, "Senior Java Developer", 21)));
+        OrgResume approved = new OrgResume();
+        approved.setId(5L);
+        approved.setConsultantId(1L);
+        approved.setResumeId(50L);
+        approved.setVersionNo(3);
+        approved.setApprovalStatus("APPROVED");
+        approved.setUpdatedAt(ago(d(2)));
+        when(repo.findPrimaryResume(ORG, 1L)).thenReturn(Optional.of(approved));
+        when(repo.countByOrgId(ORG)).thenReturn(85L);
+        when(repo.saveAndFlush(any(MktSubmission.class))).thenThrow(
+            new DataIntegrityViolationException("Duplicate entry for key 'uk_mkt_submission_live_pair'")
+        );
+
+        assertThatThrownBy(() -> service.create(me, new CreateRequest(1L, 11L, null, null)))
+            .isInstanceOfSatisfying(OrgException.class, e -> assertThat(e.getCode()).isEqualTo("SUBMISSION_EXISTS"));
+        verify(events, never()).save(any(MktSubmissionEvent.class));
+        verifyNoInteractions(audit);
     }
 
     @Test

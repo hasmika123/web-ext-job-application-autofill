@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- One live marketer record per organization/consultant/job. Archived rows remain history and do not occupy the live slot. -->
+    <changeSet id="mkt-submissions-4-live-pair" author="enterprise" runInTransaction="false">
+        <preConditions onFail="HALT" onError="HALT">
+            <tableExists tableName="mkt_submission"/>
+            <not><columnExists tableName="mkt_submission" columnName="live_pair_key"/></not>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM (
+                    SELECT org_id, consultant_id, requirement_id
+                    FROM mkt_submission
+                    WHERE archived_at IS NULL
+                    GROUP BY org_id, consultant_id, requirement_id
+                    HAVING COUNT(*) &gt; 1
+                ) duplicate_pairs
+            </sqlCheck>
+        </preConditions>
+        <!-- MySQL unique indexes treat NULL values as distinct: 0 marks a live row, while archived history gets NULL. -->
+        <sql dbms="mysql">ALTER TABLE mkt_submission ADD COLUMN live_pair_key BIGINT GENERATED ALWAYS AS (IF(archived_at IS NULL, 0, NULL)) STORED</sql>
+        <sql dbms="mysql">CREATE UNIQUE INDEX uk_mkt_submission_live_pair ON mkt_submission (org_id, consultant_id, requirement_id, live_pair_key)</sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

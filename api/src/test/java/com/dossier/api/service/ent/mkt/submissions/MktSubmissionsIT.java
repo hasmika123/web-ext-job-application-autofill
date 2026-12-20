@@ -29,6 +29,7 @@ import com.dossier.api.service.org.OrgAuditService;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.service.org.OrgNotFoundException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,6 +114,36 @@ class MktSubmissionsIT {
             Integer.class
         );
         assertThat(fks).isEqualTo(3);
+    }
+
+    @Test
+    void theLiveConsultantJobPairIsUniqueButArchivedHistoryCanBeReplaced() {
+        Integer pairIndexColumns = jdbc.queryForObject(
+            "select count(*) from information_schema.statistics where table_schema = database() and table_name = 'mkt_submission' and index_name = 'uk_mkt_submission_live_pair'",
+            Integer.class
+        );
+        assertThat(pairIndexColumns).isEqualTo(4);
+
+        Map<String, Object> existing = jdbc.queryForMap(
+            "select id, org_id, consultant_id, requirement_id, client_id from mkt_submission where org_id = ? and archived_at is null order by id limit 1",
+            acme
+        );
+        long id = ((Number) existing.get("id")).longValue();
+        long orgId = ((Number) existing.get("org_id")).longValue();
+        long consultantId = ((Number) existing.get("consultant_id")).longValue();
+        long requirementId = ((Number) existing.get("requirement_id")).longValue();
+        long clientId = ((Number) existing.get("client_id")).longValue();
+        String code = "S42-" + System.nanoTime();
+        String insert =
+            "insert into mkt_submission (org_id, code, consultant_id, requirement_id, client_id, approval_state, status, created_at, updated_at) " +
+            "values (?, ?, ?, ?, ?, 'DRAFT', 'DRAFT', now(6), now(6))";
+
+        assertThatThrownBy(() -> jdbc.update(insert, orgId, code, consultantId, requirementId, clientId))
+            .isInstanceOf(DataIntegrityViolationException.class)
+            .hasMessageContaining("uk_mkt_submission_live_pair");
+
+        jdbc.update("update mkt_submission set archived_at = now(6) where id = ?", id);
+        assertThat(jdbc.update(insert, orgId, code + "-a", consultantId, requirementId, clientId)).isEqualTo(1);
     }
 
     @Test

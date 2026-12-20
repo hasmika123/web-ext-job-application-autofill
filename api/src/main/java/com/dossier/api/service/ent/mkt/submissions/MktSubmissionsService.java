@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,6 +57,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MktSubmissionsService {
 
     public static final String KEY = "submissions.record";
+    private static final String LIVE_PAIR_CONSTRAINT = "uk_mkt_submission_live_pair";
     public static final int MAX_VIEWS = 20;
     public static final int MAX_SIZE = 100;
     public static final List<String> BUCKETS = List.of("DRAFT", "AWAITING_APPROVAL", "SUBMITTED", "CLIENT_REVIEW", "INTERVIEW_REQUESTED", "REJECTED");
@@ -257,7 +259,15 @@ public class MktSubmissionsService {
         s.setNote(note);
         s.setCreatedAt(now);
         s.setUpdatedAt(now);
-        s = submissions.save(s);
+        try {
+            // The pre-check keeps the normal duplicate response friendly; the database constraint closes the read-then-insert race.
+            s = submissions.saveAndFlush(s);
+        } catch (DataIntegrityViolationException e) {
+            if (isLivePairConstraintViolation(e)) {
+                throw state("SUBMISSION_EXISTS", "A submission for this consultant and job already exists.");
+            }
+            throw e;
+        }
         event(s, MktSubmissionEvent.CREATED, null, null, "DRAFT", me, note, now);
         record(me, "MARKETER_SUBMISSION_CREATE", s, "code=" + s.getCode());
         return row(s, lookups(orgId, List.of(s)));
@@ -735,5 +745,12 @@ public class MktSubmissionsService {
 
     private static OrgException state(String code, String message) {
         return new OrgException(409, code, message, Map.of());
+    }
+
+    private static boolean isLivePairConstraintViolation(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause.getMessage() != null && cause.getMessage().contains(LIVE_PAIR_CONSTRAINT)) return true;
+        }
+        return false;
     }
 }

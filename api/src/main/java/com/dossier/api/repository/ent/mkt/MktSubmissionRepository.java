@@ -80,6 +80,9 @@ public interface MktSubmissionRepository extends Repository<MktSubmission, Long>
 
     <S extends MktSubmission> S save(S entity);
 
+    /** Flush creation so the live consultant/job uniqueness guard is checked before events and audit rows are appended. */
+    <S extends MktSubmission> S saveAndFlush(S entity);
+
     /** The consultant's approval is atomic so a double click cannot decide the same package twice. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(
