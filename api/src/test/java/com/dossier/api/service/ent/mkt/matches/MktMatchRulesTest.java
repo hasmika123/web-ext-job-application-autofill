@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.dossier.api.domain.ent.talent.OrgResume;
 import com.dossier.api.domain.ent.talent.TalentApplication;
+import com.dossier.api.service.jobs.SkillOverlap;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -41,7 +42,7 @@ class MktMatchRulesTest {
 
     @Test
     void skillOverlapIsCaseInsensitiveAndEmptyRequirementsHaveNoPercent() {
-        MktMatchRules.SkillOverlap o = MktMatchRules.skillOverlap(List.of("Java", "AWS", "REST APIs"), List.of("java", "Spring Boot", "aws"));
+        SkillOverlap o = MktMatchRules.skillOverlap(List.of("Java", "AWS", "REST APIs"), List.of("java", "Spring Boot", "aws"));
         assertThat(o.matched()).containsExactly("Java", "AWS");
         assertThat(o.missing()).containsExactly("REST APIs");
         assertThat(o.pct()).isEqualTo(67);

@@ -2,6 +2,7 @@ package com.dossier.api.service.ent.mkt.matches;
 
 import com.dossier.api.domain.ent.talent.OrgResume;
 import com.dossier.api.domain.ent.talent.TalentApplication;
+import com.dossier.api.service.jobs.SkillOverlap;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -9,10 +10,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 
 /**
  * THE one place the Job Matches page's formulas live (every number on the board is computed here from real rows; nothing is invented).
@@ -81,29 +79,11 @@ public final class MktMatchRules {
     }
 
     public static String norm(String s) {
-        return s == null ? "" : s.trim().toLowerCase(Locale.ROOT);
-    }
-
-    /** Required skills split into the ones the consultant holds and the ones they do not (original spelling of the job's list). */
-    public record SkillOverlap(List<String> required, List<String> matched, List<String> missing) {
-        /** Null when the job lists no skills. */
-        public Integer pct() {
-            return required.isEmpty() ? null : (int) Math.round(100.0 * matched.size() / required.size());
-        }
+        return SkillOverlap.normalize(s);
     }
 
     public static SkillOverlap skillOverlap(Collection<String> required, Collection<String> have) {
-        Set<String> mine = new LinkedHashSet<>();
-        for (String s : have) mine.add(norm(s));
-        List<String> req = new ArrayList<>();
-        List<String> ok = new ArrayList<>();
-        List<String> missing = new ArrayList<>();
-        for (String r : required) {
-            if (r == null || r.isBlank()) continue;
-            req.add(r);
-            (mine.contains(norm(r)) ? ok : missing).add(r);
-        }
-        return new SkillOverlap(req, ok, missing);
+        return SkillOverlap.of(required, have);
     }
 
     public static int yearsNeeded(String level) {

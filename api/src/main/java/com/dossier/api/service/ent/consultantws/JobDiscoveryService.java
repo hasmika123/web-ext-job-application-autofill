@@ -30,6 +30,7 @@ import com.dossier.api.service.ent.consultantws.JobDiscoveryDTO.SavedJobResult;
 import com.dossier.api.service.ent.consultantws.JobDiscoveryDTO.SavedSearch;
 import com.dossier.api.service.ent.consultantws.JobDiscoveryDTO.SearchResponse;
 import com.dossier.api.service.ent.consultantws.JobDiscoveryDTO.TrendingSkill;
+import com.dossier.api.service.jobs.SkillOverlap;
 import com.dossier.api.service.org.OrgException;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.service.org.OrgNotFoundException;
@@ -224,7 +225,7 @@ public class JobDiscoveryService {
 
     private Scoring scoring(ConsultantProfile c) {
         Set<String> mine = conSkills.findByOrgIdAndConsultantIdOrderBySortOrderAsc(c.getOrgId(), c.getId()).stream()
-            .map(ConsultantSkill::getSkill).filter(Objects::nonNull).map(s -> s.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+            .map(ConsultantSkill::getSkill).filter(Objects::nonNull).map(SkillOverlap::normalize).collect(Collectors.toSet());
         return new Scoring(mine);
     }
 
@@ -250,15 +251,16 @@ public class JobDiscoveryService {
     }
 
     private static Job card(ClientRequirement r, List<String> skills, ClientAccount client, RequirementMatch match, TalentApplication app, boolean saved, Scoring scoring, Instant featuredSince, ConsultantWsJobSourceReader.Info src) {
-        int total = skills.size();
-        int have = (int) skills.stream().filter(s -> s != null && scoring.mine().contains(s.toLowerCase(Locale.ROOT))).count();
+        SkillOverlap overlap = SkillOverlap.of(skills, scoring.mine());
+        int total = overlap.required().size();
+        int have = overlap.matched().size();
         Integer score = null;
         String source = null;
         if (match != null && match.getScore() != null) {
             score = Math.max(0, Math.min(100, match.getScore()));
             source = "MATCH";
         } else if (total > 0 && !scoring.mine().isEmpty()) {
-            score = (int) Math.round(100.0 * have / total);
+            score = overlap.pct();
             source = "SKILLS";
         }
         String relation = app != null ? "APPLIED" : match != null && "ASSIGNED".equals(match.getStatus()) ? "ASSIGNED" : match != null ? "MATCHED" : "NONE";
@@ -530,8 +532,8 @@ public class JobDiscoveryService {
         int added = 0;
         for (Object[] o : demand) {
             String skill = (String) o[0];
-            if (mine.contains(skill.toLowerCase(Locale.ROOT)) && added < 4) {
-                out.add(new Chip("skill:" + skill.toLowerCase(Locale.ROOT), skill, "skill", skill, "profile"));
+            if (mine.contains(SkillOverlap.normalize(skill)) && added < 4) {
+                out.add(new Chip("skill:" + SkillOverlap.normalize(skill), skill, "skill", skill, "profile"));
                 added++;
             }
         }

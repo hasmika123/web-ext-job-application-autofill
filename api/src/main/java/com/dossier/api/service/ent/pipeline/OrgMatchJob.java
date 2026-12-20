@@ -10,13 +10,11 @@ import com.dossier.api.domain.org.Organization;
 import com.dossier.api.repository.ent.OrgAssignmentRepository;
 import com.dossier.api.repository.ent.talent.ConsultantProfileRepository;
 import com.dossier.api.repository.org.OrganizationRepository;
-import com.dossier.api.service.ResumeBuilderSettings;
 import com.dossier.api.service.ent.TenantScoped;
 import com.dossier.api.service.org.OrgAuditService;
 import com.dossier.api.service.org.OrgException;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.service.privacy.JobLeaseService;
-import com.dossier.api.service.settings.EnterpriseSettingKeys;
 import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,7 +50,7 @@ public final class OrgMatchJob {
     private final OrgAssignmentRepository assignments;
     private final OrgMatchService matcher;
     private final OrgMatchJobProperties properties;
-    private final ResumeBuilderSettings settings;
+    private final OrgMatchingSettings matchingSettings;
     private final JobLeaseService leases;
 
     public OrgMatchJob(
@@ -61,7 +59,7 @@ public final class OrgMatchJob {
         OrgAssignmentRepository assignments,
         OrgMatchService matcher,
         OrgMatchJobProperties properties,
-        ResumeBuilderSettings settings,
+        OrgMatchingSettings matchingSettings,
         JobLeaseService leases
     ) {
         this.organizations = organizations;
@@ -69,7 +67,7 @@ public final class OrgMatchJob {
         this.assignments = assignments;
         this.matcher = matcher;
         this.properties = properties;
-        this.settings = settings;
+        this.matchingSettings = matchingSettings;
         this.leases = leases;
     }
 
@@ -117,7 +115,7 @@ public final class OrgMatchJob {
 
     private boolean matchingEnabled() {
         try {
-            return settings.getBool(EnterpriseSettingKeys.MATCHING_ENABLED);
+            return matchingSettings.platformEnabled();
         } catch (RuntimeException failure) {
             LOG.warn("Nightly organization matching is disabled because its admin setting could not be read", failure);
             return false;
@@ -134,6 +132,7 @@ public final class OrgMatchJob {
     private OrgResult runOrganization(Long orgId, Instant now) {
         Organization organization = organizations.findByOrgId(orgId).orElse(null);
         if (organization == null || organization.getStatus() != OrgStatus.ACTIVE) return new OrgResult(orgId, 0, 0, 1, 0, 0);
+        if (!matchingSettings.orgEnabled(orgId)) return new OrgResult(orgId, 0, 0, 1, 0, 0);
 
         OrgMembership system = systemActor(organization);
         ZoneId zone = zoneOf(organization.getTimezone());

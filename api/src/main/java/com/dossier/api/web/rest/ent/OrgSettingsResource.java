@@ -2,8 +2,10 @@ package com.dossier.api.web.rest.ent;
 
 import com.dossier.api.domain.enumeration.OrgPermission;
 import com.dossier.api.service.DemoGuard;
+import com.dossier.api.service.dto.ent.OrgMatchingSettingsDTO;
 import com.dossier.api.service.dto.ent.OrgPrepareSettingsDTO;
 import com.dossier.api.service.dto.ent.OrgSettingsDTO;
+import com.dossier.api.service.ent.settings.OrgMatchingSettingsService;
 import com.dossier.api.service.ent.settings.OrgPrepareSettingsService;
 import com.dossier.api.service.ent.settings.OrgSettingsService;
 import com.dossier.api.service.org.OrgMembership;
@@ -31,11 +33,13 @@ public class OrgSettingsResource {
 
     private final OrgSettingsService service;
     private final OrgPrepareSettingsService prepare;
+    private final OrgMatchingSettingsService matching;
     private final DemoGuard demoGuard;
 
-    public OrgSettingsResource(OrgSettingsService service, OrgPrepareSettingsService prepare, DemoGuard demoGuard) {
+    public OrgSettingsResource(OrgSettingsService service, OrgPrepareSettingsService prepare, OrgMatchingSettingsService matching, DemoGuard demoGuard) {
         this.service = service;
         this.prepare = prepare;
+        this.matching = matching;
         this.demoGuard = demoGuard;
     }
 
@@ -92,5 +96,26 @@ public class OrgSettingsResource {
     public ResponseEntity<OrgPrepareSettingsDTO> putPrepare(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me, @RequestBody JsonNode body) {
         demoGuard.assertNotDemo();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(prepare.save(me, body));
+    }
+
+    @Operation(
+        summary = "Nightly AI job matching: this organization's switch and licensed coverage",
+        description = "{platformEnabled (the Kiwiply master switch), enabled (this organization's own opt-in; off by default), licensed:{consultants,total,featureName}}. The nightly producer still requires each consultant's live AI matching license and consent."
+    )
+    @GetMapping("/matching")
+    @OrgPermissionRequired(OrgPermission.ORG_SETTINGS_MANAGE)
+    public ResponseEntity<OrgMatchingSettingsDTO> getMatching(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(matching.get(me));
+    }
+
+    @Operation(
+        summary = "Change the nightly AI job matching switch",
+        description = "Partial body {enabled?}. The organization switch is off by default. 409 MATCHING_PLATFORM_OFF while Kiwiply has the feature off. One ORG_SETTINGS audit row with the old and new values."
+    )
+    @PutMapping("/matching")
+    @OrgPermissionRequired(OrgPermission.ORG_SETTINGS_MANAGE)
+    public ResponseEntity<OrgMatchingSettingsDTO> putMatching(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me, @RequestBody JsonNode body) {
+        demoGuard.assertNotDemo();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(matching.save(me, body));
     }
 }

@@ -98,6 +98,19 @@ public class OpportunityMatchingEntitlementService {
         this.batchSettings = batchSettings;
     }
 
+    /** How many active consultants in an organization carry the AI matching feature on a live license. */
+    @Transactional(readOnly = true)
+    public Coverage coverage(Long orgId) {
+        if (orgId == null) return new Coverage(0, 0);
+        var licensed = licenses.consultantsWith(orgId, FEATURE);
+        List<ConsultantProfile> active = consultants.findByOrgIdAndStatusOrderByDisplayNameAsc(orgId, "ACTIVE");
+        int count = 0;
+        for (ConsultantProfile profile : active) if (licensed.contains(profile.getId())) count++;
+        return new Coverage(count, active.size());
+    }
+
+    public record Coverage(int licensed, int consultants) {}
+
     /** Reserve one matching batch after all pre-provider checks pass. */
     @Transactional
     public Decision reserve(OrgMembership actor, Long consultantMemberId, String attemptId, Instant now) {

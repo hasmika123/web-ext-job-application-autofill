@@ -35,6 +35,7 @@ import com.dossier.api.service.ent.consultantws.JobMatchesDTO.SavedResponse;
 import com.dossier.api.service.ent.consultantws.JobMatchesDTO.SkillFit;
 import com.dossier.api.service.ent.consultantws.JobMatchesDTO.Tiles;
 import com.dossier.api.service.ent.consultantws.JobMatchesDTO.ViewResponse;
+import com.dossier.api.service.jobs.SkillOverlap;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.service.org.OrgNotFoundException;
 import com.dossier.api.service.privacy.SensitiveContent;
@@ -197,7 +198,7 @@ public class JobMatchesService {
         Map<Long, ClientAccount> clientById = r.getClientId() == null ? Map.of() : clients.findByOrgIdAndId(org, r.getClientId()).map(cl -> Map.of(cl.getId(), cl)).orElse(Map.of());
         List<ConsultantSkill> mineRows = consultantSkills.findByOrgIdAndConsultantIdOrderBySortOrderAsc(org, c.getId());
         Set<String> mine = skillNames(mineRows);
-        Set<String> primary = mineRows.stream().filter(ConsultantSkill::isPrimarySkill).map(s -> norm(s.getSkill())).collect(Collectors.toSet());
+        Set<String> primary = mineRows.stream().filter(ConsultantSkill::isPrimarySkill).map(s -> SkillOverlap.normalize(s.getSkill())).collect(Collectors.toSet());
         List<RequirementSkill> jobSkills = requirementSkills.findByOrgIdAndRequirementIdIn(org, List.of(r.getId()));
         Set<Long> one = Set.of(r.getId());
         Optional<CwsMatchInterest> interest = interests.findByOrgIdAndConsultantIdAndRequirementId(org, c.getId(), r.getId());
@@ -211,10 +212,10 @@ public class JobMatchesService {
 
         // the consultant's primary skills first, then the job's own order; present = 100%, missing = 0% (no proficiency data exists)
         List<SkillFit> fit = jobSkills.stream()
-            .sorted(Comparator.comparing((RequirementSkill s) -> !primary.contains(norm(s.getSkill()))).thenComparing(s -> s.getSortOrder() == null ? 0 : s.getSortOrder()))
+            .sorted(Comparator.comparing((RequirementSkill s) -> !primary.contains(SkillOverlap.normalize(s.getSkill()))).thenComparing(s -> s.getSortOrder() == null ? 0 : s.getSortOrder()))
             .map(s -> {
-                boolean has = mine.contains(norm(s.getSkill()));
-                return new SkillFit(s.getSkill(), has, primary.contains(norm(s.getSkill())), has ? 100 : 0);
+                boolean has = SkillOverlap.contains(mine, s.getSkill());
+                return new SkillFit(s.getSkill(), has, primary.contains(SkillOverlap.normalize(s.getSkill())), has ? 100 : 0);
             })
             .toList();
         List<String> have = fit.stream().filter(SkillFit::present).map(SkillFit::skill).toList();
@@ -356,12 +357,8 @@ public class JobMatchesService {
         return m.getScore() == null ? 0 : m.getScore();
     }
 
-    private static String norm(String s) {
-        return s == null ? "" : s.strip().toLowerCase(Locale.ROOT);
-    }
-
     private static Set<String> skillNames(List<ConsultantSkill> rows) {
-        return rows.stream().map(s -> norm(s.getSkill())).collect(Collectors.toCollection(LinkedHashSet::new));
+        return rows.stream().map(s -> SkillOverlap.normalize(s.getSkill())).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     private MatchRow row(
@@ -370,7 +367,7 @@ public class JobMatchesService {
     ) {
         if (r == null) return null;
         ClientAccount cl = r.getClientId() == null ? null : clientById.get(r.getClientId());
-        Integer fit = jobSkills.isEmpty() ? null : (int) Math.round(100.0 * jobSkills.stream().filter(s -> mine.contains(norm(s.getSkill()))).count() / jobSkills.size());
+        Integer fit = SkillOverlap.of(jobSkills.stream().map(RequirementSkill::getSkill).toList(), mine).pct();
         ConsultantWsJobSourceReader.Info src = ConsultantWsJobSourceReader.orNone(sourceInfo, r.getId());
         return new MatchRow(
             m.getId(), r.getId(), r.getTitle(), cl == null ? null : cl.getName(), r.getLocation(), r.getWorkMode(), r.getEmploymentLabel(), score(m), fit,

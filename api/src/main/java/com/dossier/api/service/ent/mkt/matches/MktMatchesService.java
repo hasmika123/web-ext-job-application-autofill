@@ -22,7 +22,7 @@ import com.dossier.api.service.ent.mkt.MktScope.View;
 import com.dossier.api.service.ent.mkt.matches.MktMatchRules.ClientHistory;
 import com.dossier.api.service.ent.mkt.matches.MktMatchRules.Fit;
 import com.dossier.api.service.ent.mkt.matches.MktMatchRules.ResumeNeed;
-import com.dossier.api.service.ent.mkt.matches.MktMatchRules.SkillOverlap;
+import com.dossier.api.service.jobs.SkillOverlap;
 import com.dossier.api.service.ent.mkt.matches.MktMatchesDto.Availability;
 import com.dossier.api.service.ent.mkt.matches.MktMatchesDto.Compare;
 import com.dossier.api.service.ent.mkt.matches.MktMatchesDto.Detail;

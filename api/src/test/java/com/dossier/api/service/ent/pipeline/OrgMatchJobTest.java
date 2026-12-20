@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,11 +17,9 @@ import com.dossier.api.domain.org.Organization;
 import com.dossier.api.repository.ent.OrgAssignmentRepository;
 import com.dossier.api.repository.ent.talent.ConsultantProfileRepository;
 import com.dossier.api.repository.org.OrganizationRepository;
-import com.dossier.api.service.ResumeBuilderSettings;
 import com.dossier.api.service.org.OrgAuditService;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.service.privacy.JobLeaseService;
-import com.dossier.api.service.settings.EnterpriseSettingKeys;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -43,7 +42,7 @@ class OrgMatchJobTest {
     @Mock ConsultantProfileRepository consultants;
     @Mock OrgAssignmentRepository assignments;
     @Mock OrgMatchService matcher;
-    @Mock ResumeBuilderSettings settings;
+    @Mock OrgMatchingSettings matchingSettings;
     @Mock JobLeaseService leases;
 
     private final OrgMatchJobProperties properties = new OrgMatchJobProperties();
@@ -52,7 +51,8 @@ class OrgMatchJobTest {
     @BeforeEach
     void setUp() {
         properties.setChecksPerRun(100);
-        when(settings.getBool(EnterpriseSettingKeys.MATCHING_ENABLED)).thenReturn(true);
+        when(matchingSettings.platformEnabled()).thenReturn(true);
+        lenient().when(matchingSettings.orgEnabled(org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
         lenient().when(leases.<List<OrgMatchJob.OrgResult>>withLease(
             eq(OrgMatchJob.LEASE_NAME),
             any(Duration.class),
@@ -63,7 +63,7 @@ class OrgMatchJobTest {
             Supplier<List<OrgMatchJob.OrgResult>> work = invocation.getArgument(3);
             return Optional.of(work.get());
         });
-        job = new OrgMatchJob(organizations, consultants, assignments, matcher, properties, settings, leases);
+        job = new OrgMatchJob(organizations, consultants, assignments, matcher, properties, matchingSettings, leases);
     }
 
     @Test
@@ -146,7 +146,7 @@ class OrgMatchJobTest {
 
     @Test
     void disabledJobDoesNotReadOrganizations() {
-        when(settings.getBool(EnterpriseSettingKeys.MATCHING_ENABLED)).thenReturn(false);
+        when(matchingSettings.platformEnabled()).thenReturn(false);
 
         assertThat(job.runOnce(NOW)).isEmpty();
     }
@@ -163,6 +163,25 @@ class OrgMatchJobTest {
 
         assertThat(job.runOnce(NOW)).isEmpty();
         verify(organizations, org.mockito.Mockito.never()).findAllOrgIds();
+    }
+
+    @Test
+    void anOrganizationThatHasNotOptedInIsSkippedBeforeConsultantsAreRead() {
+        Organization org = organization(7L, "UTC", OrgStatus.ACTIVE);
+        when(organizations.findAllOrgIds()).thenReturn(List.of(7L));
+        when(organizations.findByOrgId(7L)).thenReturn(Optional.of(org));
+        when(matchingSettings.orgEnabled(7L)).thenReturn(false);
+
+        List<OrgMatchJob.OrgResult> results = job.runOnce(NOW);
+
+        assertThat(results).singleElement().satisfies(result -> {
+            assertThat(result.orgId()).isEqualTo(7L);
+            assertThat(result.checked()).isZero();
+            assertThat(result.ran()).isZero();
+            assertThat(result.skipped()).isEqualTo(1);
+        });
+        verify(consultants, never()).findByOrgId(7L);
+        verify(matcher, never()).matchOneSystem(any(), eq(20L), any(), any());
     }
 
     private static Organization organization(Long id, String timezone, OrgStatus status) {

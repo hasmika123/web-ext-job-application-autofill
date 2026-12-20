@@ -50,10 +50,10 @@ async function mount() {
 }
 const toggle = () => screen.getByRole("switch", { name: /Share links/ });
 
-describe("Settings: the five tabs", () => {
-  it("draws General | Security | Autopilot | Resumes | Policies, and opens the one in ?tab=", async () => {
+describe("Settings: the six tabs", () => {
+  it("draws General | Security | Matching | Autopilot | Resumes | Policies, and opens the one in ?tab=", async () => {
     await mount();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["General", "Security", "Autopilot", "Resumes", "Policies"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["General", "Security", "Matching", "Autopilot", "Resumes", "Policies"]);
     expect(screen.getByRole("tab", { name: "Resumes" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("switch", { name: /Share links/ })).toBeTruthy();
   });
