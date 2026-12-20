@@ -11,7 +11,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *   <li><b>{@code fetch-cron}</b> — when (UTC). 02:00, so matching can run after it.</li>
  *   <li><b>{@code match-cron}</b> — when daily matching runs (UTC, 13.6b). 04:00, after the read.</li>
  *   <li><b>{@code fresh-hours}</b> — keep postings first published within this many hours (48).</li>
- *   <li><b>{@code keep-days}</b> — delete stored postings older than this (7).</li>
+ *   <li><b>{@code keep-days}</b> — delete stored postings older than this (30); an expired posting
+ *       waits until both its publication and expiry timestamps are outside retention.</li>
  *   <li><b>{@code request-delay-ms}</b> — pause between requests: one at a time, politely.</li>
  *   <li><b>{@code disable-after-failures}</b> — switch a board off after this many failed nights
  *       in a row (a company that left the ATS, or a mistyped board).</li>
@@ -24,7 +25,7 @@ public class JobBoardProperties {
     private String fetchCron = "0 0 2 * * *";
     private String matchCron = "0 0 4 * * *";
     private int freshHours = 48;
-    private int keepDays = 7;
+    private int keepDays = 30;
     private long requestDelayMs = 400;
     private int disableAfterFailures = 5;
 

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        5.3 job data quality: retain a board posting through its expiry, persist deterministic
+        salary/seniority/quality signals, and reconcile the board snapshot through last_seen_at.
+        Existing postings are backfilled as seen at their original first_seen_at.
+    -->
+    <changeSet id="20261220020000-1" author="dossier">
+        <addColumn tableName="job_source">
+            <column name="kind" type="varchar(16)" defaultValue="ATS">
+                <constraints nullable="false"/>
+            </column>
+            <column name="agency" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+
+        <addColumn tableName="job_posting">
+            <column name="salary_min" type="integer"/>
+            <column name="salary_max" type="integer"/>
+            <column name="salary_currency" type="char(3)"/>
+            <column name="salary_period" type="varchar(8)"/>
+            <column name="seniority" type="tinyint"/>
+            <column name="quality_flags" type="varchar(128)"/>
+            <column name="apply_ats" type="varchar(24)"/>
+            <column name="last_seen_at" type="timestamp"/>
+            <column name="expired_at" type="timestamp"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="20261220020000-2" author="dossier">
+        <sql>
+            UPDATE job_posting SET last_seen_at = first_seen_at WHERE last_seen_at IS NULL;
+        </sql>
+        <createIndex tableName="job_posting" indexName="ix_job_posting_expired">
+            <column name="expired_at"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

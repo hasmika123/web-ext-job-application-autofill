@@ -6,8 +6,9 @@ import java.time.Instant;
 
 /**
  * A fresh posting read from a {@link JobSource} (Phase 13.6a): first published within 48 hours when
- * read, kept for 7 days. Public data only — title, company, location, links, the description as
- * plain text. {@code dedupKey} hashes company + title + location so one job on two boards is kept
+ * read, retained through board expiry for the configured retention window. Public data only —
+ * title, company, location, links, the description as plain text, and deterministic quality
+ * signals. {@code dedupKey} hashes company + title + location so one job on two boards is kept
  * once. See the changelog.
  */
 @Entity
@@ -62,6 +63,33 @@ public class JobPosting implements Serializable {
 
     @Column(name = "published_at", nullable = false)
     private Instant publishedAt;
+
+    @Column(name = "salary_min")
+    private Integer salaryMin;
+
+    @Column(name = "salary_max")
+    private Integer salaryMax;
+
+    @Column(name = "salary_currency", length = 3)
+    private String salaryCurrency;
+
+    @Column(name = "salary_period", length = 8)
+    private String salaryPeriod;
+
+    @Column(name = "seniority")
+    private Integer seniority;
+
+    @Column(name = "quality_flags", length = 128)
+    private String qualityFlags;
+
+    @Column(name = "apply_ats", length = 24)
+    private String applyAts;
+
+    @Column(name = "last_seen_at")
+    private Instant lastSeenAt;
+
+    @Column(name = "expired_at")
+    private Instant expiredAt;
 
     @Column(name = "dedup_key", nullable = false, length = 64)
     private String dedupKey;
@@ -189,6 +217,78 @@ public class JobPosting implements Serializable {
 
     public void setPublishedAt(Instant publishedAt) {
         this.publishedAt = publishedAt;
+    }
+
+    public Integer getSalaryMin() {
+        return salaryMin;
+    }
+
+    public void setSalaryMin(Integer salaryMin) {
+        this.salaryMin = salaryMin;
+    }
+
+    public Integer getSalaryMax() {
+        return salaryMax;
+    }
+
+    public void setSalaryMax(Integer salaryMax) {
+        this.salaryMax = salaryMax;
+    }
+
+    public String getSalaryCurrency() {
+        return salaryCurrency;
+    }
+
+    public void setSalaryCurrency(String salaryCurrency) {
+        this.salaryCurrency = salaryCurrency;
+    }
+
+    public String getSalaryPeriod() {
+        return salaryPeriod;
+    }
+
+    public void setSalaryPeriod(String salaryPeriod) {
+        this.salaryPeriod = salaryPeriod;
+    }
+
+    public Integer getSeniority() {
+        return seniority;
+    }
+
+    public void setSeniority(Integer seniority) {
+        this.seniority = seniority;
+    }
+
+    public String getQualityFlags() {
+        return qualityFlags;
+    }
+
+    public void setQualityFlags(String qualityFlags) {
+        this.qualityFlags = qualityFlags;
+    }
+
+    public String getApplyAts() {
+        return applyAts;
+    }
+
+    public void setApplyAts(String applyAts) {
+        this.applyAts = applyAts;
+    }
+
+    public Instant getLastSeenAt() {
+        return lastSeenAt;
+    }
+
+    public void setLastSeenAt(Instant lastSeenAt) {
+        this.lastSeenAt = lastSeenAt;
+    }
+
+    public Instant getExpiredAt() {
+        return expiredAt;
+    }
+
+    public void setExpiredAt(Instant expiredAt) {
+        this.expiredAt = expiredAt;
     }
 
     public String getDedupKey() {

@@ -53,6 +53,8 @@ public class JobSourceService {
         String boardToken,
         String companyName,
         String origin,
+        String kind,
+        boolean agency,
         boolean enabled,
         Instant lastFetchedAt,
         String lastStatus,
@@ -143,13 +145,22 @@ public class JobSourceService {
         return view(s, 0);
     }
 
-    /** Switch a board on or off. Switching on clears its failure count so it gets a fresh start. */
+    /** Switch a board on or off and, when supplied, classify it as an agency source. */
     @Transactional
     public SourceView setEnabled(Long id, boolean enabled) {
+        return setEnabled(id, enabled, null);
+    }
+
+    @Transactional
+    public SourceView setEnabled(Long id, boolean enabled, Boolean agency) {
         JobSource s = sources.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such board"));
         s.setEnabled(enabled);
         if (enabled) s.setConsecutiveFailures(0);
         audit.record(AdminAuditService.JOB_SOURCE_TOGGLE, AdminAuditService.TARGET_JOB_SOURCE, String.valueOf(id), null, "enabled=" + enabled);
+        if (agency != null) {
+            s.setAgency(agency);
+            audit.record(AdminAuditService.JOB_SOURCE_CLASSIFY, AdminAuditService.TARGET_JOB_SOURCE, String.valueOf(id), null, "agency=" + agency);
+        }
         return view(s, 0);
     }
 
@@ -184,6 +195,8 @@ public class JobSourceService {
             s.getBoardToken(),
             s.getCompanyName(),
             s.getOrigin(),
+            s.getKind(),
+            s.isAgency(),
             s.isEnabled(),
             s.getLastFetchedAt(),
             s.getLastStatus(),

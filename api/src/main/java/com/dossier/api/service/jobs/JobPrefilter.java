@@ -97,6 +97,7 @@ public final class JobPrefilter {
     public static List<Candidate> select(MatchPreferences p, List<JobPosting> postings, Set<Long> alreadyScored, Set<String> tracked, int limit) {
         List<Candidate> out = new ArrayList<>();
         for (JobPosting j : postings) {
+            if (!JobPostingQuality.isMatchable(j.getQualityFlags())) continue;
             if (j.getId() != null && alreadyScored.contains(j.getId())) continue;
             if (tracked.contains(trackedKey(j.getCompany(), j.getTitle())) || (j.getUrl() != null && tracked.contains(j.getUrl()))) continue;
 

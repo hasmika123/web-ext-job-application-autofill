@@ -14,6 +14,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -63,18 +65,22 @@ public class HttpJobBoardClient implements JobBoardClient {
                         fresh.add(p);
                     }
                 }
-                return new Result(all.size(), fresh);
+                return new Result(all.size(), fresh, seenIds(all));
             }
             case JobBoardParsers.LEVER -> {
                 List<FetchedPosting> all = JobBoardParsers.lever(get("https://api.lever.co/v0/postings/" + token + "?mode=json"), companyName);
-                return new Result(all.size(), all.stream().filter(p -> !p.publishedAt().isBefore(since)).toList());
+                return new Result(all.size(), all.stream().filter(p -> !p.publishedAt().isBefore(since)).toList(), seenIds(all));
             }
             case JobBoardParsers.ASHBY -> {
                 List<FetchedPosting> all = JobBoardParsers.ashby(get("https://api.ashbyhq.com/posting-api/job-board/" + token), companyName);
-                return new Result(all.size(), all.stream().filter(p -> !p.publishedAt().isBefore(since)).toList());
+                return new Result(all.size(), all.stream().filter(p -> !p.publishedAt().isBefore(since)).toList(), seenIds(all));
             }
             default -> throw new BoardException("Unknown ATS " + ats, false);
         }
+    }
+
+    private static Set<String> seenIds(List<FetchedPosting> postings) {
+        return postings.stream().map(FetchedPosting::externalId).collect(Collectors.toUnmodifiableSet());
     }
 
     private JsonNode get(String url) throws BoardException {

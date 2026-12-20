@@ -117,6 +117,8 @@ public class JobPostingSearchRepository {
         StringBuilder sb = new StringBuilder("1 = 1");
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("uid", userId);
+        sb.append(" AND p.expired_at IS NULL");
+        sb.append(" AND (p.quality_flags IS NULL OR p.quality_flags NOT LIKE '%DUPLICATE_OF:%')");
         if (t.booleanQuery() != null) {
             sb.append(" AND ").append(MATCH);
             p.put("ft", t.booleanQuery());

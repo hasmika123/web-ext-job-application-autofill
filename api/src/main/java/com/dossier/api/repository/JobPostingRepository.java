@@ -3,6 +3,8 @@ package com.dossier.api.repository;
 import com.dossier.api.domain.JobPosting;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -20,12 +22,16 @@ public interface JobPostingRepository extends JpaRepository<JobPosting, Long> {
     /** Whether the same job (company + title + location) is already stored, from any board. */
     boolean existsByDedupKey(String dedupKey);
 
+    /** The canonical row for a cross-source duplicate candidate. */
+    Optional<JobPosting> findFirstByDedupKeyOrderByFirstSeenAtAscIdAsc(String dedupKey);
+
     long countByPublishedAtAfter(Instant since);
 
     List<JobPosting> findBySourceId(Long sourceId);
 
-    /** Postings first published after {@code since} — the pool a night's matching draws from. */
-    List<JobPosting> findByPublishedAtAfter(Instant since);
+    /** Postings first published after {@code since} that have not disappeared from their board. */
+    @Query("select p from JobPosting p where p.publishedAt > :since and p.expiredAt is null")
+    List<JobPosting> findByPublishedAtAfter(@Param("since") Instant since);
 
     /** Stored postings per board: rows of {@code [sourceId, count]}. */
     @Query("select p.source.id, count(p) from JobPosting p group by p.source.id")
@@ -54,6 +60,39 @@ public interface JobPostingRepository extends JpaRepository<JobPosting, Long> {
 
     @Transactional
     @Modifying
-    @Query("delete from JobPosting p where p.publishedAt < :before")
-    int deletePublishedBefore(@Param("before") Instant before);
+    /** Deletes rows only after both their publication and (when present) expiry are outside retention. */
+    @Query("delete from JobPosting p where p.publishedAt < :before and (p.expiredAt is null or p.expiredAt < :before)")
+    int deleteStaleBefore(@Param("before") Instant before);
+
+    @Transactional
+    @Modifying
+    @Query(
+        "update JobPosting p set p.lastSeenAt = :seenAt, p.expiredAt = null " +
+        "where p.source.id = :sourceId and p.externalId in :externalIds"
+    )
+    int markSeen(
+        @Param("sourceId") Long sourceId,
+        @Param("externalIds") Set<String> externalIds,
+        @Param("seenAt") Instant seenAt
+    );
+
+    @Transactional
+    @Modifying
+    @Query(
+        "update JobPosting p set p.expiredAt = :expiredAt " +
+        "where p.source.id = :sourceId and p.expiredAt is null"
+    )
+    int expireAllForSource(@Param("sourceId") Long sourceId, @Param("expiredAt") Instant expiredAt);
+
+    @Transactional
+    @Modifying
+    @Query(
+        "update JobPosting p set p.expiredAt = :expiredAt " +
+        "where p.source.id = :sourceId and p.expiredAt is null and p.externalId not in :externalIds"
+    )
+    int expireMissing(
+        @Param("sourceId") Long sourceId,
+        @Param("externalIds") Set<String> externalIds,
+        @Param("expiredAt") Instant expiredAt
+    );
 }

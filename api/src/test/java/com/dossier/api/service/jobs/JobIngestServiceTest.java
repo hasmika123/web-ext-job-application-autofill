@@ -17,6 +17,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -83,7 +85,160 @@ class JobIngestServiceTest {
         assertThat(acme.getLastStatus()).isEqualTo("OK");
         assertThat(acme.getLastJobCount()).isEqualTo(40);
         assertThat(acme.getLastFetchedAt()).isNotNull();
-        verify(postings).deletePublishedBefore(NOW.minus(Duration.ofDays(7)));
+        verify(postings).deleteStaleBefore(NOW.minus(Duration.ofDays(30)));
+    }
+
+    @Test
+    void storesSalarySeniorityQualityFlagsAndSourcePlatform() throws Exception {
+        String description = "Expected pay range is $120k - $150k per year. " + "x".repeat(220);
+        when(client.fetch(anyString(), anyString(), anyString(), any())).thenReturn(
+            new JobBoardClient.Result(
+                1,
+                List.of(new FetchedPosting(
+                    "salary-1", "Senior Backend Engineer", "Acme", "NYC", null, null, null, null,
+                    "https://x/salary-1", null, NOW.minus(Duration.ofHours(2)), description
+                ))
+            )
+        );
+
+        service.doRun(NOW);
+
+        JobPosting savedPosting = saved.get(0);
+        assertThat(savedPosting.getSalaryMin()).isEqualTo(120_000);
+        assertThat(savedPosting.getSalaryMax()).isEqualTo(150_000);
+        assertThat(savedPosting.getSalaryCurrency()).isEqualTo("USD");
+        assertThat(savedPosting.getSalaryPeriod()).isEqualTo("YEAR");
+        assertThat(savedPosting.getSeniority()).isEqualTo(MatchPreferences.Seniority.SENIOR);
+        assertThat(savedPosting.getQualityFlags()).isNullOrEmpty();
+        assertThat(savedPosting.getApplyAts()).isEqualTo("greenhouse");
+        assertThat(savedPosting.getLastSeenAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void reconcilesTheBoardSnapshotWithoutDeletingMissingRowsImmediately() throws Exception {
+        Set<String> visible = Set.of("known", "still-open");
+        when(client.fetch(anyString(), anyString(), anyString(), any())).thenReturn(new JobBoardClient.Result(2, List.of(), visible));
+
+        service.doRun(NOW);
+
+        verify(postings).markSeen(1L, visible, NOW);
+        verify(postings).expireMissing(1L, visible, NOW);
+    }
+
+    @Test
+    void anEmptyBoardSnapshotExpiresAllRowsForThatSource() throws Exception {
+        when(client.fetch(anyString(), anyString(), anyString(), any())).thenReturn(new JobBoardClient.Result(0, List.of(), Set.of()));
+
+        service.doRun(NOW);
+
+        verify(postings).expireAllForSource(1L, NOW);
+    }
+
+    @Test
+    void flagsARepostFromTheSameBoardWithinThirtyDays() throws Exception {
+        JobPosting original = new JobPosting();
+        original.setPublishedAt(NOW.minus(Duration.ofDays(10)));
+        original.setSource(acme);
+        String key = JobIngestService.dedupKey("Acme", "Backend Engineer", "NYC");
+        when(postings.existsByDedupKey(key)).thenReturn(true);
+        when(postings.findFirstByDedupKeyOrderByFirstSeenAtAscIdAsc(key)).thenReturn(Optional.of(original));
+        when(client.fetch(anyString(), anyString(), anyString(), any())).thenReturn(
+            new JobBoardClient.Result(
+                1,
+                List.of(posting("repost", "Backend Engineer", "NYC", NOW.minus(Duration.ofHours(2))))
+            )
+        );
+
+        service.doRun(NOW);
+
+        assertThat(original.getQualityFlags()).isEqualTo("STALE_REPOST");
+        verify(postings).save(original);
+    }
+
+    @Test
+    void storesARecentCrossSourceDuplicateAsAHiddenQualityRow() throws Exception {
+        String key = JobIngestService.dedupKey("Acme", "Backend Engineer", "NYC");
+        JobSource aggregator = new JobSource("aggregator", "jobs", "Aggregator", JobSource.ADMIN);
+        aggregator.setId(2L);
+        aggregator.setKind("AGGREGATOR");
+        JobPosting canonical = new JobPosting() {
+            @Override
+            public Long getId() {
+                return 42L;
+            }
+        };
+        canonical.setSource(aggregator);
+        canonical.setPublishedAt(NOW.minus(Duration.ofDays(2)));
+        acme.setKind("AGGREGATOR");
+        when(postings.existsByDedupKey(key)).thenReturn(true);
+        when(postings.findFirstByDedupKeyOrderByFirstSeenAtAscIdAsc(key)).thenReturn(Optional.of(canonical));
+        String description = "A complete role description with enough detail for the quality gate. " + "x".repeat(220);
+        when(client.fetch(anyString(), anyString(), anyString(), any())).thenReturn(
+            new JobBoardClient.Result(
+                1,
+                List.of(new FetchedPosting(
+                    "aggregated-1", "Backend Engineer", "Acme", "NYC", null, null, null, null,
+                    "https://aggregator.example/aggregated-1", null, NOW.minus(Duration.ofDays(1)), description
+                ))
+            )
+        );
+
+        JobIngestService.RunSummary summary = service.doRun(NOW);
+
+        assertThat(summary.postingsAdded()).isEqualTo(1);
+        assertThat(saved).hasSize(1);
+        assertThat(saved.get(0).getQualityFlags()).isEqualTo("DUPLICATE_OF:42");
+    }
+
+    @Test
+    void anAtsPostingWinsOverAnAggregatorDuplicate() throws Exception {
+        String key = JobIngestService.dedupKey("Acme", "Backend Engineer", "NYC");
+        JobSource aggregator = new JobSource("aggregator", "jobs", "Aggregator", JobSource.ADMIN);
+        aggregator.setId(2L);
+        aggregator.setKind("AGGREGATOR");
+        JobPosting canonical = new JobPosting() {
+            @Override
+            public Long getId() {
+                return 42L;
+            }
+        };
+        canonical.setSource(aggregator);
+        canonical.setPublishedAt(NOW.minus(Duration.ofDays(2)));
+        when(postings.existsByDedupKey(key)).thenReturn(true);
+        when(postings.findFirstByDedupKeyOrderByFirstSeenAtAscIdAsc(key)).thenReturn(Optional.of(canonical));
+        when(client.fetch(anyString(), anyString(), anyString(), any())).thenReturn(
+            new JobBoardClient.Result(1, List.of(posting("ats-1", "Backend Engineer", "NYC", NOW.minus(Duration.ofDays(1)))))
+        );
+
+        service.doRun(NOW);
+
+        assertThat(saved).hasSize(1);
+        assertThat(saved.get(0).getQualityFlags()).isEqualTo("NO_DESCRIPTION");
+    }
+
+    @Test
+    void theSameKeyOutsideTheFourteenDayWindowIsASeparatePosting() throws Exception {
+        String key = JobIngestService.dedupKey("Acme", "Backend Engineer", "NYC");
+        JobSource other = new JobSource("lever", "other", "Other", JobSource.SEED);
+        other.setId(2L);
+        JobPosting canonical = new JobPosting() {
+            @Override
+            public Long getId() {
+                return 42L;
+            }
+        };
+        canonical.setSource(other);
+        canonical.setPublishedAt(NOW.minus(Duration.ofDays(20)));
+        when(postings.existsByDedupKey(key)).thenReturn(true);
+        when(postings.findFirstByDedupKeyOrderByFirstSeenAtAscIdAsc(key)).thenReturn(Optional.of(canonical));
+        when(client.fetch(anyString(), anyString(), anyString(), any())).thenReturn(
+            new JobBoardClient.Result(1, List.of(posting("old-key-1", "Backend Engineer", "NYC", NOW.minus(Duration.ofHours(2)))))
+        );
+
+        service.doRun(NOW);
+
+        assertThat(saved).hasSize(1);
+        assertThat(saved.get(0).getQualityFlags()).isEqualTo("NO_DESCRIPTION");
     }
 
     @Test

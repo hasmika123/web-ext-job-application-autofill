@@ -137,6 +137,16 @@ class JobPrefilterTest {
     }
 
     @Test
+    void agencyAndRepostFlagsKeepRowsOutOfMatching() {
+        JobPosting agency = job("Backend Engineer", "Remote (US)", true, "Java Kafka PostgreSQL AWS Terraform Spring Boot");
+        agency.setQualityFlags("AGENCY");
+        JobPosting repost = job("Backend Engineer", "Remote (US)", true, "Java Kafka PostgreSQL AWS Terraform Spring Boot");
+        repost.setQualityFlags("STALE_REPOST");
+
+        assertThat(JobPrefilter.select(NYC_REMOTE, List.of(agency, repost), Set.of(), Set.of(), 50)).isEmpty();
+    }
+
+    @Test
     void theBestFiftyAreKeptBestFirst() {
         List<JobPosting> jobs = new ArrayList<>();
         for (int i = 0; i < 60; i++) jobs.add(job("Backend Engineer " + (100 + i), "Remote (US)", true, "Java"));

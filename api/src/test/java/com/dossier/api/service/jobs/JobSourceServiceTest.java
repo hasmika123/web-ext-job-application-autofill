@@ -98,4 +98,17 @@ class JobSourceServiceTest {
         assertThatThrownBy(() -> service.add("lever", "typo", "X")).isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         verify(sources, never()).save(any());
     }
+
+    @Test
+    void anAdminCanClassifyAStaffingAgencySource() {
+        JobSource source = new JobSource("lever", "agency", "Agency Co", JobSource.ADMIN);
+        source.setId(8L);
+        when(sources.findById(8L)).thenReturn(Optional.of(source));
+
+        JobSourceService.SourceView view = service.setEnabled(8L, true, true);
+
+        assertThat(source.isAgency()).isTrue();
+        assertThat(view.agency()).isTrue();
+        assertThat(view.kind()).isEqualTo("ATS");
+    }
 }

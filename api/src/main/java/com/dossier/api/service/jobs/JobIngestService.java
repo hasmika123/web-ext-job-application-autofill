@@ -13,6 +13,8 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,8 +34,9 @@ import org.springframework.stereotype.Service;
  * </ol>
  *
  * A board that fails is retried the next night; after {@code disable-after-failures} failures in a
- * row it's switched off. Postings older than {@code keep-days} are deleted at the end. One run at a
- * time: a second request while one is going is refused, not queued.
+ * row it's switched off. Missing postings are expired on a successful full-board read and deleted
+ * only after {@code keep-days}. One run at a time: a second request while one is going is refused,
+ * not queued.
  */
 @Service
 public class JobIngestService {
@@ -109,7 +112,8 @@ public class JobIngestService {
         for (JobSource src : sources.findAllByEnabledTrueOrderByIdAsc()) {
             try {
                 JobBoardClient.Result r = client.fetch(src.getAts(), src.getBoardToken(), src.getCompanyName(), since);
-                int[] counts = store(src, r.fresh(), since);
+                int[] counts = store(src, r.fresh(), since, now);
+                if (r.seenExternalIds() != null) reconcile(src, r.seenExternalIds(), now);
                 added += counts[0];
                 dupes += counts[1];
                 src.setLastStatus("OK");
@@ -128,16 +132,16 @@ public class JobIngestService {
                     LOG.info("Switched off job board {}/{} after {} failed reads", src.getAts(), src.getBoardToken(), src.getConsecutiveFailures());
                 }
             }
-            src.setLastFetchedAt(Instant.now());
+            src.setLastFetchedAt(now);
             sources.save(src);
         }
 
-        int deleted = postings.deletePublishedBefore(now.minus(Duration.ofDays(props.getKeepDays())));
+        int deleted = postings.deleteStaleBefore(now.minus(Duration.ofDays(props.getKeepDays())));
         return new RunSummary(now, Duration.between(now, Instant.now()).toMillis(), read, failed, off, seeds, discovered, added, dupes, deleted);
     }
 
     /** Stores one board's fresh postings. Returns {added, duplicates skipped}. */
-    private int[] store(JobSource src, List<FetchedPosting> fresh, Instant since) {
+    private int[] store(JobSource src, List<FetchedPosting> fresh, Instant since, Instant now) {
         if (fresh.isEmpty()) return new int[] { 0, 0 };
         Set<String> known = new HashSet<>(postings.externalIdsForSource(src.getId()));
         Set<String> batchKeys = new HashSet<>();
@@ -145,10 +149,22 @@ public class JobIngestService {
         for (FetchedPosting p : fresh) {
             if (p.publishedAt().isBefore(since) || known.contains(p.externalId())) continue;
             String key = dedupKey(p.company(), p.title(), p.location());
-            if (!batchKeys.add(key) || postings.existsByDedupKey(key)) {
-                dupes++;
-                continue;
+            boolean duplicateInBatch = !batchKeys.add(key);
+            Optional<JobPosting> canonical = Optional.empty();
+            if (duplicateInBatch || postings.existsByDedupKey(key)) {
+                canonical = postings.findFirstByDedupKeyOrderByFirstSeenAtAscIdAsc(key);
+                if (canonical.isEmpty()) {
+                    dupes++;
+                    continue;
+                }
+                JobPosting prior = canonical.get();
+                if (sameSource(src, prior) && withinDays(prior.getPublishedAt(), p.publishedAt(), 30)) {
+                    markStaleRepost(prior);
+                    dupes++;
+                    continue;
+                }
             }
+            String duplicateFlag = duplicateFlag(src, canonical.orElse(null), p.publishedAt());
             JobPosting jp = new JobPosting();
             jp.setSource(src);
             jp.setExternalId(p.externalId());
@@ -163,12 +179,90 @@ public class JobIngestService {
             jp.setApplyUrl(p.applyUrl());
             jp.setDescriptionText(p.description() == null || p.description().isBlank() ? null : p.description());
             jp.setPublishedAt(p.publishedAt());
+            JobPostingQuality.Salary salary = JobPostingQuality.salary(p.title() + "\n" + p.description());
+            if (salary != null) {
+                jp.setSalaryMin(salary.min());
+                jp.setSalaryMax(salary.max());
+                jp.setSalaryCurrency(salary.currency());
+                jp.setSalaryPeriod(salary.period());
+            }
+            jp.setSeniority(JobPostingQuality.seniority(p.title()));
+            List<String> flags = JobPostingQuality.flags(src, p.title(), p.description());
+            if (duplicateFlag != null) {
+                flags = new java.util.ArrayList<>(flags);
+                flags.add(duplicateFlag);
+            }
+            jp.setQualityFlags(flags.isEmpty() ? null : String.join(",", flags));
+            jp.setApplyAts(src.getPlatform());
+            jp.setLastSeenAt(now);
             jp.setDedupKey(key);
             jp.setSearchText(JobSearchText.of(p.title(), p.company(), p.location(), jp.getDescriptionText()));
-            postings.save(jp);
+            JobPosting stored = postings.save(jp);
+            if (duplicateFlag == null && canonical.isPresent() && isAts(src) && !isAts(canonical.get().getSource())) {
+                markDuplicate(canonical.get(), stored);
+            }
             added++;
         }
         return new int[] { added, dupes };
+    }
+
+    /**
+     * A successful board response is a snapshot of its open postings. Rows missing from that
+     * snapshot are retained but marked expired so details and tracker references remain available
+     * during the retention window.
+     */
+    private void reconcile(JobSource src, Set<String> seenExternalIds, Instant now) {
+        if (seenExternalIds.isEmpty()) {
+            postings.expireAllForSource(src.getId(), now);
+            return;
+        }
+        postings.markSeen(src.getId(), seenExternalIds, now);
+        postings.expireMissing(src.getId(), seenExternalIds, now);
+    }
+
+    /** Keeps the first canonical row, but records a same-board repost within the documented window. */
+    private void markStaleRepost(JobPosting prior) {
+        String flags = appendQualityFlag(prior.getQualityFlags(), "STALE_REPOST");
+        if (!flags.equals(prior.getQualityFlags())) {
+            prior.setQualityFlags(flags);
+            postings.save(prior);
+        }
+    }
+
+    private static String duplicateFlag(JobSource incoming, JobPosting canonical, Instant publishedAt) {
+        if (canonical == null || canonical.getId() == null || sameSource(incoming, canonical)) return null;
+        if (!withinDays(canonical.getPublishedAt(), publishedAt, 14)) return null;
+        if (isAts(incoming) && !isAts(canonical.getSource())) return null;
+        return "DUPLICATE_OF:" + canonical.getId();
+    }
+
+    private void markDuplicate(JobPosting canonical, JobPosting incoming) {
+        if (incoming.getId() == null) return;
+        String flags = appendQualityFlag(canonical.getQualityFlags(), "DUPLICATE_OF:" + incoming.getId());
+        if (!flags.equals(canonical.getQualityFlags())) {
+            canonical.setQualityFlags(flags);
+            postings.save(canonical);
+        }
+    }
+
+    private static boolean sameSource(JobSource source, JobPosting posting) {
+        return posting.getSource() != null && Objects.equals(source.getId(), posting.getSource().getId());
+    }
+
+    private static boolean isAts(JobSource source) {
+        return source == null || !"AGGREGATOR".equalsIgnoreCase(source.getKind());
+    }
+
+    private static boolean withinDays(Instant original, Instant candidate, int days) {
+        return original != null && candidate != null && !candidate.isBefore(original) && !candidate.isAfter(original.plus(Duration.ofDays(days)));
+    }
+
+    private static String appendQualityFlag(String existing, String flag) {
+        if (existing == null || existing.isBlank()) return flag;
+        for (String value : existing.split(",")) {
+            if (value.trim().equals(flag)) return existing;
+        }
+        return existing + "," + flag;
     }
 
     /** SHA-256 of company | title | location, lower-cased with punctuation and extra spaces dropped. */

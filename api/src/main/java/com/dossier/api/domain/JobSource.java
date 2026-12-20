@@ -66,8 +66,30 @@ public class JobSource implements Serializable {
     @Column(name = "platform", length = 24)
     private String platform;
 
+    @Column(name = "kind", nullable = false, length = 16)
+    private String kind = "ATS";
+
+    @Column(name = "agency", nullable = false)
+    private boolean agency;
+
     public String getPlatform() {
         return platform != null ? platform : ats == null ? null : ats.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    public String getKind() {
+        return kind;
+    }
+
+    public void setKind(String kind) {
+        this.kind = kind;
+    }
+
+    public boolean isAgency() {
+        return agency;
+    }
+
+    public void setAgency(boolean agency) {
+        this.agency = agency;
     }
 
     public JobSource(String ats, String boardToken, String companyName, String origin) {
