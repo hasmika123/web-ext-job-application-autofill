@@ -59,6 +59,12 @@ public final class MktSubmissionsDto {
 
     public record Options(List<Person> consultants, List<OptionJob> jobs) {}
 
+    /** An approved resume the marketer may attach to a new submission. */
+    public record ResumeOption(Long id, String name, String version, boolean primary, boolean pinned) {}
+
+    /** Resume choices after a consultant and job have been selected. */
+    public record ResumeOptions(List<ResumeOption> resumes, Long defaultResumeId) {}
+
     /** The board's list query. All fields are optional except paging, which is already clamped. */
     public record Query(String q, String status, String approval, Long clientId, String jobTitle, String period, String donutPeriod, String sort, String dir, int page, int size) {}
 

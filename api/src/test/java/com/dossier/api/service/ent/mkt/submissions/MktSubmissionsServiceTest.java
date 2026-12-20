@@ -420,7 +420,9 @@ class MktSubmissionsServiceTest {
         OrgResume primary = new OrgResume();
         primary.setId(5L);
         primary.setConsultantId(1L);
+        primary.setResumeId(50L);
         primary.setVersionNo(3);
+        primary.setApprovalStatus("APPROVED");
         primary.setUpdatedAt(ago(d(2)));
         when(repo.findPrimaryResume(ORG, 1L)).thenReturn(Optional.of(primary));
         when(repo.countByOrgId(ORG)).thenReturn(85L);
@@ -440,6 +442,84 @@ class MktSubmissionsServiceTest {
         assertThat(saved).extracting(MktSubmissionEvent::getKind).containsExactly("CREATED");
         verify(authorization).require(any(AuthzRequest.class));
         verify(audit).record(eq(ORG), eq("marketer"), any(), eq("MARKETER_SUBMISSION_CREATE"), eq("SUBMISSION"), any(), eq("100"), anyString(), any(), any(), any(), eq("LOW"));
+    }
+
+    @Test
+    void createUsesTheApprovedResumePinnedToTheJobWhenNoResumeWasSent() {
+        writable(assigned(1L));
+        when(repo.findConsultant(ORG, 1L)).thenReturn(Optional.of(consultant(1, "Alex Morgan", "Java Developer")));
+        when(repo.findRequirement(ORG, 11L)).thenReturn(Optional.of(job(11, "Senior Java Developer", 21)));
+        OrgResume pinned = new OrgResume();
+        pinned.setId(9L);
+        pinned.setResumeId(90L);
+        pinned.setConsultantId(1L);
+        pinned.setVersionNo(4);
+        pinned.setApprovalStatus("APPROVED");
+        pinned.setUpdatedAt(ago(d(1)));
+        when(repo.findPinnedResumeId(ORG, 1L, 11L)).thenReturn(Optional.of(9L));
+        when(repo.findResume(ORG, 9L)).thenReturn(Optional.of(pinned));
+        when(repo.countByOrgId(ORG)).thenReturn(85L);
+
+        service.create(me, new CreateRequest(1L, 11L, null, null));
+
+        ArgumentCaptor<MktSubmission> cap = ArgumentCaptor.forClass(MktSubmission.class);
+        verify(repo).save(cap.capture());
+        assertThat(cap.getValue().getResumeId()).isEqualTo(9L);
+        assertThat(cap.getValue().getResumeVersion()).isEqualTo(4);
+    }
+
+    @Test
+    void createRefusesAnUnapprovedResumeAndDoesNotSaveARecord() {
+        writable(assigned(1L));
+        when(repo.findConsultant(ORG, 1L)).thenReturn(Optional.of(consultant(1, "Alex Morgan", "Java Developer")));
+        when(repo.findRequirement(ORG, 11L)).thenReturn(Optional.of(job(11, "Senior Java Developer", 21)));
+        OrgResume pending = new OrgResume();
+        pending.setId(9L);
+        pending.setResumeId(90L);
+        pending.setConsultantId(1L);
+        pending.setApprovalStatus("PENDING");
+        when(repo.findResume(ORG, 9L)).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> service.create(me, new CreateRequest(1L, 11L, 9L, null)))
+            .isInstanceOfSatisfying(OrgException.class, e -> assertThat(e.getCode()).isEqualTo("RESUME_NOT_APPROVED"));
+        verify(repo, never()).save(any(MktSubmission.class));
+    }
+
+    @Test
+    void resumeOptionsReturnOnlyApprovedChoicesAndPreferTheApprovedJobPin() {
+        writable(assigned(1L));
+        when(repo.findConsultant(ORG, 1L)).thenReturn(Optional.of(consultant(1, "Alex Morgan", "Java Developer")));
+        when(repo.findRequirement(ORG, 11L)).thenReturn(Optional.of(job(11, "Senior Java Developer", 21)));
+        OrgResume primary = new OrgResume();
+        primary.setId(5L);
+        primary.setResumeId(50L);
+        primary.setConsultantId(1L);
+        primary.setName("Base resume");
+        primary.setVersionNo(3);
+        primary.setApprovalStatus("APPROVED");
+        OrgResume pinned = new OrgResume();
+        pinned.setId(9L);
+        pinned.setResumeId(90L);
+        pinned.setConsultantId(1L);
+        pinned.setName("Java focus");
+        pinned.setVersionNo(4);
+        pinned.setApprovalStatus("APPROVED");
+        OrgResume pending = new OrgResume();
+        pending.setId(10L);
+        pending.setResumeId(100L);
+        pending.setConsultantId(1L);
+        pending.setName("Pending draft");
+        pending.setApprovalStatus("PENDING");
+        when(repo.findPrimaryResume(ORG, 1L)).thenReturn(Optional.of(primary));
+        when(repo.findPinnedResumeId(ORG, 1L, 11L)).thenReturn(Optional.of(9L));
+        when(repo.findResumesForConsultant(ORG, 1L)).thenReturn(List.of(primary, pinned, pending));
+
+        ResumeOptions choices = service.resumeOptions(me, 1L, 11L);
+
+        assertThat(choices.defaultResumeId()).isEqualTo(9L);
+        assertThat(choices.resumes()).extracting(ResumeOption::id).containsExactly(5L, 9L);
+        assertThat(choices.resumes().get(0).primary()).isTrue();
+        assertThat(choices.resumes().get(1).pinned()).isTrue();
     }
 
     @Test

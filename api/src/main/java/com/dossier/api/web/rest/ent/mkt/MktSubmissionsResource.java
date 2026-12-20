@@ -68,6 +68,17 @@ public class MktSubmissionsResource {
         return service.options(me);
     }
 
+    @Operation(summary = "Approved resume choices for a consultant and job", description = "submissions.record (ASSIGNED). Returns only live approved/current organization resumes; the job pin is the default when it is approved, otherwise the consultant's approved primary resume is the default.")
+    @GetMapping("/options/resumes")
+    @OrgPermissionRequired
+    public ResumeOptions resumeOptions(
+        @RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me,
+        @RequestParam Long consultantId,
+        @RequestParam Long requirementId
+    ) {
+        return service.resumeOptions(me, consultantId, requirementId);
+    }
+
     @Operation(summary = "One submission record with its history", description = "submissions.record (ASSIGNED). 404 for an unknown id or a consultant the caller is not assigned to.")
     @GetMapping("/{id}")
     @OrgPermissionRequired

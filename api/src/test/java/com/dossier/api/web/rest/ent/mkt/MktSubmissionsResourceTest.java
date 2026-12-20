@@ -82,6 +82,17 @@ class MktSubmissionsResourceTest {
     }
 
     @Test
+    void resumeOptionsBindsTheSelectedConsultantAndRequirement() throws Exception {
+        when(service.resumeOptions(any(), eq(1L), eq(11L))).thenReturn(new ResumeOptions(List.of(), null));
+        mvc.perform(get(BASE + "/options/resumes").requestAttr(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE, me)
+                .param("consultantId", "1").param("requirementId", "11"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.resumes").isArray())
+            .andExpect(jsonPath("$.defaultResumeId").doesNotExist());
+        verify(service).resumeOptions(eq(me), eq(1L), eq(11L));
+    }
+
+    @Test
     void createReturns201AndThePreparedDraft() throws Exception {
         when(service.create(any(), any())).thenReturn(row(5));
         mvc.perform(post(BASE).requestAttr(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE, me).contentType(MediaType.APPLICATION_JSON).content("{\"consultantId\":1,\"requirementId\":11,\"note\":\"fit\"}"))

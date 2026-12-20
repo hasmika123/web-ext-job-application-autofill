@@ -165,6 +165,41 @@ public class MktSubmissionsService {
         );
     }
 
+    /** Approved resume choices for the New Submission dialog after its consultant and job are known. */
+    @Transactional(readOnly = true)
+    public ResumeOptions resumeOptions(OrgMembership me, Long consultantId, Long requirementId) {
+        MktScope.View view = scope.resolve(me, KEY);
+        if (consultantId == null || requirementId == null) throw OrgException.invalid("resume", "a consultant and a job are required");
+        Long orgId = view.orgId();
+        ConsultantProfile consultant = submissions.findConsultant(orgId, consultantId).orElseThrow(OrgNotFoundException::new);
+        scope.require(view, consultant.getId());
+        submissions.findRequirement(orgId, requirementId).orElseThrow(OrgNotFoundException::new);
+
+        Long pinnedId = submissions.findPinnedResumeId(orgId, consultantId, requirementId).orElse(null);
+        Long primaryId = submissions.findPrimaryResume(orgId, consultantId).map(OrgResume::getId).orElse(null);
+        List<ResumeOption> choices = submissions.findResumesForConsultant(orgId, consultantId).stream()
+            .filter(this::isApprovedCurrent)
+            .map(r -> new ResumeOption(r.getId(), r.getName(), resumeVersion(r), java.util.Objects.equals(r.getId(), primaryId), java.util.Objects.equals(r.getId(), pinnedId)))
+            .toList();
+
+        Long defaultId = null;
+        for (ResumeOption choice : choices) {
+            if (choice.pinned()) {
+                defaultId = choice.id();
+                break;
+            }
+        }
+        if (defaultId == null) {
+            for (ResumeOption choice : choices) {
+                if (choice.primary()) {
+                    defaultId = choice.id();
+                    break;
+                }
+            }
+        }
+        return new ResumeOptions(List.copyOf(choices), defaultId);
+    }
+
     // ---- writes (each: scope + WRITE authorization, no external effect) -------------------------------------------------------
 
     /** The duplicate guard (Sprint 2 / B1); null in unit tests built by hand. */
@@ -190,11 +225,18 @@ public class MktSubmissionsService {
             resume = submissions.findResume(orgId, req.resumeId()).orElseThrow(OrgNotFoundException::new);
             if (!consultant.getId().equals(resume.getConsultantId())) throw new OrgNotFoundException();
         } else {
-            resume = submissions.findPrimaryResume(orgId, consultant.getId()).orElse(null);
+            Long pinnedId = submissions.findPinnedResumeId(orgId, consultant.getId(), job.getId()).orElse(null);
+            if (pinnedId != null) {
+                resume = submissions.findResume(orgId, pinnedId).orElseThrow(OrgNotFoundException::new);
+                if (!consultant.getId().equals(resume.getConsultantId())) throw new OrgNotFoundException();
+            } else {
+                resume = submissions.findPrimaryResume(orgId, consultant.getId()).orElse(null);
+            }
         }
         if (submissions.existsByOrgIdAndConsultantIdAndRequirementIdAndArchivedAtIsNull(orgId, consultant.getId(), job.getId())) {
             throw state("SUBMISSION_EXISTS", "A submission for this consultant and job already exists.");
         }
+        requireApprovedResume(resume);
         if (guard != null) guard.enforce(me, consultant.getId(), job, com.dossier.api.service.ent.pipeline.DuplicateGuard.Confirm.of(req.confirmDuplicate(), req.duplicateReason())); // record time (Sprint 2 / B1)
         Instant now = clock.instant();
         MktSubmission s = new MktSubmission();
@@ -407,6 +449,28 @@ public class MktSubmissionsService {
 
     static String versionLabel(MktSubmission s) {
         return s.getResumeVersion() == null ? null : "v" + s.getResumeVersion() + "." + (s.getResumeMinor() == null ? 0 : s.getResumeMinor());
+    }
+
+    private static String resumeVersion(OrgResume r) {
+        return "v" + (r.getVersionNo() == null ? 1 : r.getVersionNo());
+    }
+
+    /** The submission boundary is stricter than the opportunity picker: only approved/current text may be recorded for a client package. */
+    private boolean isApprovedCurrent(OrgResume r) {
+        if (r == null || r.isArchived() || r.getResumeId() == null || !"APPROVED".equals(r.getApprovalStatus())) return false;
+        return approvals == null || approvals.isUsable(r);
+    }
+
+    private void requireApprovedResume(OrgResume r) {
+        if (!isApprovedCurrent(r)) {
+            Long id = r == null ? null : r.getId();
+            throw OrgException.coded(
+                409,
+                "RESUME_NOT_APPROVED",
+                "Choose a resume approved by the consultant before creating a submission.",
+                id == null ? Map.of() : Map.of("resumeId", id)
+            );
+        }
     }
 
     private Row row(MktSubmission s, Lookups lk) {

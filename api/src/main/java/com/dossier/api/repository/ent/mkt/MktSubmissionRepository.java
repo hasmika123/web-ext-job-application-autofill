@@ -64,6 +64,20 @@ public interface MktSubmissionRepository extends Repository<MktSubmission, Long>
     @Query("select r from OrgResume r where r.orgId = :orgId and r.consultantId = :consultantId and r.primaryForOrg = true")
     Optional<OrgResume> findPrimaryResume(@Param("orgId") Long orgId, @Param("consultantId") Long consultantId);
 
+    /** Live organization resumes for the New Submission picker, ordered with the consultant's primary first. */
+    @Query(
+        "select r from OrgResume r where r.orgId = :orgId and r.consultantId = :consultantId and r.archived = false " +
+            "order by r.primaryForOrg desc, r.name asc, r.id asc"
+    )
+    List<OrgResume> findResumesForConsultant(@Param("orgId") Long orgId, @Param("consultantId") Long consultantId);
+
+    /** The resume explicitly pinned to this consultant/job pair, if the existing opportunity flow set one. */
+    @Query(
+        "select o.pinnedOrgResumeId from MktOpportunity o join RequirementMatch m on m.orgId = o.orgId and m.id = o.matchId " +
+            "where o.orgId = :orgId and m.consultantId = :consultantId and m.requirementId = :requirementId and o.pinnedOrgResumeId is not null"
+    )
+    Optional<Long> findPinnedResumeId(@Param("orgId") Long orgId, @Param("consultantId") Long consultantId, @Param("requirementId") Long requirementId);
+
     <S extends MktSubmission> S save(S entity);
 
     /** The consultant's approval is atomic so a double click cannot decide the same package twice. */

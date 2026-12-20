@@ -10,8 +10,9 @@ Branch `mkt-submissions` (from `ent-talent-marketer`). Board: `design/enterprise
 |---|---|
 | `GET ` | The whole board in one call: `kpis{pendingApprovals, submittedToday, underClientReview, rejected}` (value, deltaPct or null, 8-point sparkline), `items[]`, `total`, `page` (0-based), `size` (cap 100), `breakdown{period,total,buckets[6]}`, `activity[5]`, `filters{clients,jobTitles}`, `views[]`. Query: `q`, `status` (DRAFT/AWAITING_APPROVAL/SUBMITTED/CLIENT_REVIEW/INTERVIEW_REQUESTED/REJECTED), `approval`, `clientId`, `jobTitle`, `period` (7d/30d/90d/all, default 30d), `donutPeriod`, `sort` (consultant/jobTitle/client/date/approval/resume/status), `dir`. |
 | `GET /options` | The New Submission choices: assigned consultants and open jobs. |
+| `GET /options/resumes?consultantId=&requirementId=` | Approved/current resume choices for the selected consultant and job. The existing opportunity pin is the default when it is approved; otherwise the approved primary resume is the default. |
 | `GET /{id}` | One record with its history. |
-| `POST ` | Create a DRAFT `{consultantId, requirementId, resumeId?, note?}`; the resume defaults to the consultant's primary one; 409 `SUBMISSION_EXISTS` for a live duplicate. |
+| `POST ` | Create a DRAFT `{consultantId, requirementId, resumeId, note?}`; the selected/pinned/primary resume must be approved and current; 409 `RESUME_NOT_APPROVED` or `SUBMISSION_EXISTS` refuses an invalid package or live duplicate. |
 | `POST /{id}/request-approval` | DRAFT to AWAITING_APPROVAL. |
 | `POST /{id}/approval` | Record the approver's decision `{decision: APPROVED|REJECTED, note?}` (a rejection ends the record as REJECTED). |
 | `PATCH /{id}/status` | Record a fact `{status: SUBMITTED|CLIENT_REVIEW|INTERVIEW_REQUESTED|REJECTED, note?}`; SUBMITTED only after APPROVED; 409 `SUBMISSION_STATE` / `SUBMISSION_NOT_APPROVED` otherwise. |
