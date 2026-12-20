@@ -214,10 +214,10 @@ public class MktHomeService {
         for (int i = 0; i < WEEKS; i++) {
             Instant to = horizon.minus(Duration.ofDays(7L * (WEEKS - 1 - i)));
             Instant from = i == WEEKS - 1 ? now : to.minus(Duration.ofDays(7));
-            spark.add(interviewCounts.countLiveBetween(v.orgId(), v.all(), ids(v), from, to));
+            spark.add(interviewCounts.countLiveBetween(v.orgId(), v.all(), ids(v, com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS), from, to));
         }
         long value = spark.get(WEEKS - 1);
-        long before = interviewCounts.countLiveBetween(v.orgId(), v.all(), ids(v), now.minus(Duration.ofDays(7)), now);
+        long before = interviewCounts.countLiveBetween(v.orgId(), v.all(), ids(v, com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS), now.minus(Duration.ofDays(7)), now);
         return new Kpi("upcomingInterviews", value, pct(value, before), spark);
     }
 
@@ -228,12 +228,14 @@ public class MktHomeService {
     // ---- My Assigned Talent ------------------------------------------------------------------------------------------------
 
     private List<Talent> talentRows(MktScope.View v, MktTalentDtos.Response t, Optional<MktFollowupDto.View> fu, Instant now) {
-        List<MktTalentDtos.Row> rows = t.items().stream().filter(r -> v.sees(r.id())).limit(TALENT_ROWS).toList();
+        List<MktTalentDtos.Row> rows = t.items().stream().filter(r -> v.allows(r.id(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.PROFILE)).limit(TALENT_ROWS).toList();
         if (rows.isEmpty()) return List.of();
         List<Long> ids = rows.stream().map(MktTalentDtos.Row::id).toList();
+        List<Long> applicationIds = ids.stream().filter(id -> v.allows(id, com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)).toList();
+        List<Long> interviewIds = ids.stream().filter(id -> v.allows(id, com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS)).toList();
         Map<Long, Integer> suggested = new HashMap<>();
-        for (Object[] r : matchCounts.countSuggestedByConsultant(v.orgId(), ids)) suggested.put((Long) r[0], ((Number) r[1]).intValue());
-        Set<Long> interviewing = new HashSet<>(interviewCounts.findConsultantIdsWithUpcoming(v.orgId(), v.all(), ids, now));
+        for (Object[] r : matchCounts.countSuggestedByConsultant(v.orgId(), applicationIds)) suggested.put((Long) r[0], ((Number) r[1]).intValue());
+        Set<Long> interviewing = new HashSet<>(interviewCounts.findConsultantIdsWithUpcoming(v.orgId(), v.all(), interviewIds, now));
         Set<Long> due = new HashSet<>();
         fu.ifPresent(f -> {
             for (MktFollowupDto.Row r : f.today().items()) due.add(r.consultantId());
@@ -243,7 +245,8 @@ public class MktHomeService {
         for (MktTalentDtos.Row r : rows) {
             boolean needsUpdate = "NEEDS_UPDATE".equals(r.resume().state());
             Chip next = MktHomeNextAction.of(new MktHomeNextAction.Facts(
-                needsUpdate, "AVAILABLE_NOW".equals(r.availability().code()), r.assignedJobs(), suggested.getOrDefault(r.id(), 0), interviewing.contains(r.id()), due.contains(r.id())
+                needsUpdate, "AVAILABLE_NOW".equals(r.availability().code()), v.allows(r.id(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS) ? r.assignedJobs() : 0,
+                suggested.getOrDefault(r.id(), 0), interviewing.contains(r.id()), due.contains(r.id())
             ));
             out.add(new Talent(
                 r.id(), r.name(), r.avatarUrl(), r.primarySkill() == null ? "" : r.primarySkill(), new Chip(r.availability().label(), tone(r.availability().tone())),
@@ -282,7 +285,7 @@ public class MktHomeService {
         if (mt.isEmpty()) return List.of();
         Map<Long, MktMatchesDto.Row> best = new LinkedHashMap<>();
         mt.get().items().stream()
-            .filter(r -> "SUGGESTED".equals(r.status()) && v.sees(r.consultantId()))
+            .filter(r -> "SUGGESTED".equals(r.status()) && v.allows(r.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS))
             .sorted(Comparator.comparingInt(MktMatchesDto.Row::score).reversed().thenComparing(MktMatchesDto.Row::id))
             .forEach(r -> best.putIfAbsent(r.requirementId(), r));
         List<MktMatchesDto.Row> top = best.values().stream().limit(OPENING_ROWS).toList();
@@ -310,7 +313,7 @@ public class MktHomeService {
     // ---- Today's follow-ups and tasks ---------------------------------------------------------------------------------------
 
     private List<Task> tasks(MktScope.View v, Optional<MktFollowupDto.View> fu) {
-        return fu.map(f -> f.today().items().stream().filter(r -> v.sees(r.consultantId())).limit(TASK_ROWS)
+        return fu.map(f -> f.today().items().stream().filter(r -> v.allows(r.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)).limit(TASK_ROWS)
             .map(r -> new Task(r.id(), r.title(), r.detail() == null || r.detail().isBlank() ? r.consultantName() : r.detail(), r.dueAt(), kind(r.channel()), "COMPLETED".equals(r.status()))).toList())
             .orElse(List.of());
     }
@@ -328,7 +331,7 @@ public class MktHomeService {
     // ---- Upcoming interviews ------------------------------------------------------------------------------------------------
 
     private List<Interview> interviewRows(MktScope.View v, Optional<MktInterviewsDto.Overview> iv) {
-        return iv.map(o -> o.upcoming().stream().filter(r -> v.sees(r.consultantId())).limit(INTERVIEW_ROWS)
+        return iv.map(o -> o.upcoming().stream().filter(r -> v.allows(r.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS)).limit(INTERVIEW_ROWS)
             .map(r -> new Interview(r.id(), r.startsAt(), r.consultant(), r.avatarUrl(), r.role() == null ? "" : r.role(), r.client() == null ? "" : r.client(),
                 r.round() != null && !r.round().isBlank() ? r.round() : title(r.type()), title(r.status()))).toList())
             .orElse(List.of());
@@ -340,18 +343,18 @@ public class MktHomeService {
         List<Activity> all = new ArrayList<>();
         apps.ifPresent(a -> {
             for (MktApplicationsDTO.Update u : a.updates()) {
-                if (u.consultant() != null && !v.sees(u.consultant().id())) continue;
+                if (u.consultant() != null && !v.allows(u.consultant().id(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) continue;
                 all.add(new Activity(u.id() * 3, u.consultant() == null ? "" : u.consultant().name(), null, u.text(), u.detail(), u.at()));
             }
         });
         rs.ifPresent(r -> {
             for (MktResumesDto.Activity a : r.activity()) {
-                if (!v.sees(a.consultantId())) continue;
+                if (!v.allows(a.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES)) continue;
                 all.add(new Activity(a.id() * 3 + 1, a.consultantName(), a.avatarUrl(), a.text(), null, a.at()));
             }
         });
-        for (Object[] e : interviewEvents.findRecent(v.orgId(), v.all(), ids(v), PageRequest.of(0, ACTIVITY_ROWS))) {
-            if (!v.sees((Long) e[4])) continue;
+        for (Object[] e : interviewEvents.findRecent(v.orgId(), v.all(), ids(v, com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS), PageRequest.of(0, ACTIVITY_ROWS))) {
+            if (!v.allows((Long) e[4], com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS)) continue;
             all.add(new Activity((Long) e[0] * 3 + 2, (String) e[5], null, interviewText((String) e[1]), (String) e[2], (Instant) e[3]));
         }
         all.sort(Comparator.comparing(Activity::at, Comparator.nullsLast(Comparator.reverseOrder())).thenComparing(Activity::id));
@@ -370,6 +373,11 @@ public class MktHomeService {
     }
 
     private static Collection<Long> ids(MktScope.View v) {
-        return v.all() || v.consultantIds().isEmpty() ? NO_IDS : v.consultantIds();
+        return ids(v, com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS);
+    }
+
+    private static Collection<Long> ids(MktScope.View v, com.dossier.api.service.ent.mkt.MarketerAccess.Area area) {
+        Set<Long> visible = v.consultantIds(area);
+        return v.all() || visible.isEmpty() ? NO_IDS : visible;
     }
 }

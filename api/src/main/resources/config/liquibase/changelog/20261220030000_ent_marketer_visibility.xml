@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.23.xsd">
+
+    <!-- O6: one explicit decision per area of the current marketer assignment. Missing rows remain safe because the access gate falls back to the standard set. -->
+    <changeSet id="20261220030000-1" author="dossier" runInTransaction="false">
+        <preConditions onFail="MARK_RAN"><not><tableExists tableName="org_assignment_visibility"/></not></preConditions>
+        <createTable tableName="org_assignment_visibility">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="org_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="assignment_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="area_key" type="varchar(32)"><constraints nullable="false"/></column>
+            <column name="allowed" type="boolean" defaultValueBoolean="false"><constraints nullable="false"/></column>
+            <column name="created_at" type="${datetimeType}"><constraints nullable="false"/></column>
+            <column name="updated_at" type="${datetimeType}"><constraints nullable="false"/></column>
+            <column name="updated_by_member_id" type="bigint"/>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="org_assignment_visibility" baseColumnNames="org_id" constraintName="fk_org_assignment_visibility_org" referencedTableName="organization" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="org_assignment_visibility" baseColumnNames="assignment_id" constraintName="fk_org_assignment_visibility_assignment" referencedTableName="marketer_assignment" referencedColumnNames="id" onDelete="CASCADE"/>
+        <addForeignKeyConstraint baseTableName="org_assignment_visibility" baseColumnNames="updated_by_member_id" constraintName="fk_org_assignment_visibility_actor" referencedTableName="org_member" referencedColumnNames="id"/>
+        <addUniqueConstraint tableName="org_assignment_visibility" columnNames="org_id, assignment_id, area_key" constraintName="uk_org_assignment_visibility_area"/>
+        <createIndex tableName="org_assignment_visibility" indexName="ix_org_assignment_visibility_lookup"><column name="org_id"/><column name="assignment_id"/></createIndex>
+        <rollback><dropTable tableName="org_assignment_visibility"/></rollback>
+    </changeSet>
+
+    <!-- Existing assignments retain the documented standard set after the additive migration. -->
+    <changeSet id="20261220030000-2" author="dossier" dbms="mysql,h2">
+        <sql>INSERT INTO org_assignment_visibility (org_id, assignment_id, area_key, allowed, created_at, updated_at) SELECT org_id, id, 'PROFILE_CONTACT', TRUE, assigned_at, updated_at FROM marketer_assignment</sql>
+        <sql>INSERT INTO org_assignment_visibility (org_id, assignment_id, area_key, allowed, created_at, updated_at) SELECT org_id, id, 'RESUMES', TRUE, assigned_at, updated_at FROM marketer_assignment</sql>
+        <sql>INSERT INTO org_assignment_visibility (org_id, assignment_id, area_key, allowed, created_at, updated_at) SELECT org_id, id, 'APPLICATIONS', TRUE, assigned_at, updated_at FROM marketer_assignment</sql>
+        <sql>INSERT INTO org_assignment_visibility (org_id, assignment_id, area_key, allowed, created_at, updated_at) SELECT org_id, id, 'INTERVIEWS', TRUE, assigned_at, updated_at FROM marketer_assignment</sql>
+        <sql>INSERT INTO org_assignment_visibility (org_id, assignment_id, area_key, allowed, created_at, updated_at) SELECT org_id, id, 'SUBMISSIONS', TRUE, assigned_at, updated_at FROM marketer_assignment</sql>
+        <sql>INSERT INTO org_assignment_visibility (org_id, assignment_id, area_key, allowed, created_at, updated_at) SELECT org_id, id, 'PLACEMENT_CLIENT', FALSE, assigned_at, updated_at FROM marketer_assignment</sql>
+        <sql>INSERT INTO org_assignment_visibility (org_id, assignment_id, area_key, allowed, created_at, updated_at) SELECT org_id, id, 'TIMESHEETS', FALSE, assigned_at, updated_at FROM marketer_assignment</sql>
+        <sql>INSERT INTO org_assignment_visibility (org_id, assignment_id, area_key, allowed, created_at, updated_at) SELECT org_id, id, 'DOCUMENTS', FALSE, assigned_at, updated_at FROM marketer_assignment</sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

@@ -7,13 +7,14 @@ import { useToast } from "@kiwiply/ui";
 import type { MenuEntry } from "@kiwiply/ui";
 import PageHeader from "@/components/ent/shell/ShellContext";
 import ConsultantsPanel, { type ConsultantsState } from "./ConsultantsPanel";
-import { AddMarketerDialog, AssignDialog, CapacityDialog, MarketerPickerDialog, WorkloadDialog, type SubmitOutcome } from "./dialogs";
+import { AddMarketerDialog, AssignDialog, CapacityDialog, MarketerPickerDialog, VisibilityDialog, WorkloadDialog, type SubmitOutcome, type VisibilityByConsultant } from "./dialogs";
 import KpiRow from "./KpiRow";
 import ReassignSheet, { type SheetMode, type SheetOutcome } from "./ReassignSheet";
 import MarketersPanel, { type MarketersState } from "./MarketersPanel";
 import {
   bulkSummary,
   consultantParams,
+  DEFAULT_MARKETER_VISIBILITY_KEYS,
   DEFAULT_QUERY,
   errorSentence,
   marketingApi,
@@ -35,6 +36,11 @@ import {
 } from "@/lib/ent/marketing-assignments";
 
 const UNDO_MS = 9000; // config-literal-ok: how long an Undo stays offered (UI timing)
+
+function isStandardVisibility(areas: string[]): boolean {
+  const chosen = new Set(areas);
+  return chosen.size === DEFAULT_MARKETER_VISIBILITY_KEYS.length && DEFAULT_MARKETER_VISIBILITY_KEYS.every((key) => chosen.has(key));
+}
 
 /** A call that may be refused for capacity: the dialogs show the over-capacity notice, other refusals become a sentence. */
 function outcomeOf(r: ApiResult<BulkResult>): SubmitOutcome | null {
@@ -61,7 +67,8 @@ type Dialogs =
   | { kind: "capacity"; marketer: Marketer }
   | { kind: "reassign"; ids: number[]; fromIds: number[] }
   | { kind: "backup"; ids: number[]; marketerId: number | null }
-  | { kind: "sheet"; consultant: Row; mode: SheetMode };
+  | { kind: "sheet"; consultant: Row; mode: SheetMode }
+  | { kind: "visibility"; consultant: Row };
 
 /**
  * The Assignments board (design/enterprise-talent/marketing-assignments.png): two attention tiles, the marketers with their
@@ -233,14 +240,26 @@ export default function MarketingAssignmentsPage({ orgId, workspace, permissions
   );
 
   const assignTo = useCallback(
-    async (ids: number[], marketerId: number, allowOver: boolean, extra?: { backup?: number | null }): Promise<SubmitOutcome> => {
-      const r = await marketingApi.assign(orgId, { consultantIds: ids, marketerMemberId: marketerId, ...(allowOver ? { allowOverCapacity: true } : {}), ...(extra?.backup ? { backupMemberId: extra.backup } : {}) });
+    async (ids: number[], marketerId: number, allowOver: boolean, visibility?: VisibilityByConsultant): Promise<SubmitOutcome> => {
+      const r = await marketingApi.assign(orgId, { consultantIds: ids, marketerMemberId: marketerId, ...(allowOver ? { allowOverCapacity: true } : {}) });
       const bad = outcomeOf(r);
       if (bad) return bad;
+      if (r.ok && visibility) {
+        const assigned = new Set(r.data.results.filter((result) => result.ok).map((result) => result.consultantId));
+        for (const id of ids) {
+          const areas = visibility[id];
+          if (!assigned.has(id) || !areas || isStandardVisibility(areas)) continue;
+          const saved = await marketingApi.updateVisibility(orgId, id, areas);
+          if (!saved.ok) {
+            refresh();
+            return { ok: false, error: `Assigned the consultant, but couldn't save their access settings: ${errorSentence(saved)}` };
+          }
+        }
+      }
       if (r.ok) announce(r.data, "assigned", allowOver ? "Over capacity, recorded in the audit log" : undefined);
       return { ok: true };
     },
-    [orgId, announce],
+    [orgId, announce, refresh],
   );
 
   const patch = useCallback(
@@ -374,7 +393,11 @@ export default function MarketingAssignmentsPage({ orgId, workspace, permissions
     ];
   };
 
-  const rowMenu = (row: Row): MenuEntry[] => actionsFor([row.consultantId], [row]);
+  const rowMenu = (row: Row): MenuEntry[] => [
+    { label: "Edit access", onSelect: () => setDialog({ kind: "visibility", consultant: row }) },
+    { separator: true },
+    ...actionsFor([row.consultantId], [row]),
+  ];
   const bulkMenu: MenuEntry[] = useMemo(() => {
     if (selected.size === 0) return [{ label: "Select consultants in the table first", onSelect: () => undefined, disabled: true }];
     const chosen = rows.filter((r) => selected.has(r.consultantId));
@@ -441,7 +464,15 @@ export default function MarketingAssignmentsPage({ orgId, workspace, permissions
         initialMode={dialog.kind === "sheet" ? dialog.mode : "reassign"}
         onDone={sheetDone}
       />
-      <AssignDialog open={dialog.kind === "assign"} onClose={() => setDialog({ kind: "none" })} orgId={orgId} marketer={marketer} onSubmit={(ids, force) => (marketer ? assignTo(ids, marketer.memberId, force) : Promise.resolve({ ok: false, error: "Pick a marketer first." }))} />
+      <VisibilityDialog
+        open={dialog.kind === "visibility"}
+        onClose={() => setDialog({ kind: "none" })}
+        orgId={orgId}
+        consultantId={dialog.kind === "visibility" ? dialog.consultant.consultantId : null}
+        marketerName={dialog.kind === "visibility" ? (dialog.consultant.marketer?.name ?? "this marketer") : "this marketer"}
+        onSaved={refresh}
+      />
+      <AssignDialog open={dialog.kind === "assign"} onClose={() => setDialog({ kind: "none" })} orgId={orgId} marketer={marketer} onSubmit={(ids, force, visibility) => (marketer ? assignTo(ids, marketer.memberId, force, visibility) : Promise.resolve({ ok: false, error: "Pick a marketer first." }))} />
       <MarketerPickerDialog
         open={!!reassign}
         onClose={() => setDialog({ kind: "none" })}

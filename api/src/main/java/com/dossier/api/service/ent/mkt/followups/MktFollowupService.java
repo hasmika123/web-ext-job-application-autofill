@@ -203,7 +203,7 @@ public class MktFollowupService {
     public ActionResult create(OrgMembership me, CreateRequest req) {
         MktScope.View v = scope.resolve(me, PERMISSION);
         Long orgId = v.orgId();
-        scope.require(v, req.consultantId());
+        MktScope.requireArea(v, req.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
         ConsultantProfile consultant = consultants.findByOrgIdAndIdIn(orgId, List.of(req.consultantId())).stream().findFirst().orElseThrow(OrgNotFoundException::new);
         String title = text("title", req.title(), 160, true);
         String detail = text("detail", req.detail(), 200, false);
@@ -317,7 +317,7 @@ public class MktFollowupService {
 
     private MktFollowup visible(MktScope.View v, Long id) {
         MktFollowup f = followups.findByOrgIdAndId(v.orgId(), id).orElseThrow(OrgNotFoundException::new);
-        scope.require(v, f.getConsultantId());
+        MktScope.requireArea(v, f.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
         return f;
     }
 
@@ -409,7 +409,8 @@ public class MktFollowupService {
     // ---- helpers -------------------------------------------------------------------------------------------------------
 
     private static Collection<Long> ids(MktScope.View v) {
-        return v.all() || v.consultantIds().isEmpty() ? NO_IDS : v.consultantIds();
+        Set<Long> visible = v.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
+        return v.all() || visible.isEmpty() ? NO_IDS : visible;
     }
 
     static Instant startOfDay(Instant now) {

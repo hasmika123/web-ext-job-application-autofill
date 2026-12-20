@@ -84,14 +84,14 @@ public class MktEscalationsService {
         switch (type) {
             case "MKT_OPPORTUNITY" -> {
                 RequirementMatch m = matches.findByOrgIdAndId(orgId, subjectId).orElseThrow(OrgNotFoundException::new);
-                scope.require(view, m.getConsultantId());
+                MktScope.requireArea(view, m.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
                 MktOpportunity opp = assignment.ensureOpportunity(view, m.getId(), me.memberId());
                 consultantId = m.getConsultantId();
                 storedSubject = opp.getId();
                 about = requirements.findByOrgIdAndId(orgId, m.getRequirementId()).map(ClientRequirement::getTitle).orElse(null);
             }
             case "CONSULTANT" -> {
-                scope.require(view, subjectId);
+                MktScope.requireArea(view, subjectId, com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
                 consultantId = subjectId;
                 storedSubject = subjectId;
                 about = null;

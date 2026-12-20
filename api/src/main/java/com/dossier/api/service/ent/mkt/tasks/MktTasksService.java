@@ -194,7 +194,7 @@ public class MktTasksService {
         String status = oneOf("status", req.status(), MktTask.STATUSES, MktTask.NOT_STARTED);
         ConsultantProfile consultant = null;
         if (req.consultantId() != null) {
-            scope.require(v, req.consultantId());
+            MktScope.requireArea(v, req.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
             consultant = consultants.findByOrgIdAndIdIn(orgId, List.of(req.consultantId())).stream().findFirst().orElseThrow(OrgNotFoundException::new);
         }
         ClientAccount client = null;
@@ -345,7 +345,7 @@ public class MktTasksService {
     private MktTask visible(MktScope.View v, Long id) {
         MktTask t = tasks.findByOrgIdAndId(v.orgId(), id).orElseThrow(OrgNotFoundException::new);
         if (!v.all() && !t.getOwnerMemberId().equals(v.memberId())) throw new OrgNotFoundException();
-        if (t.getConsultantId() != null) scope.require(v, t.getConsultantId());
+        if (t.getConsultantId() != null) MktScope.requireArea(v, t.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
         return t;
     }
 
@@ -368,7 +368,8 @@ public class MktTasksService {
     }
 
     private static Collection<Long> ids(MktScope.View v) {
-        return v.all() || v.consultantIds().isEmpty() ? NO_IDS : v.consultantIds();
+        Set<Long> visible = v.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
+        return v.all() || visible.isEmpty() ? NO_IDS : visible;
     }
 
     // ---- tabs, filters, KPIs -------------------------------------------------------------------------------------------
@@ -475,7 +476,8 @@ public class MktTasksService {
 
     private Options options(MktScope.View v, List<MktTask> all, Map<Long, String> ownerNames) {
         List<ConsultantProfile> list = v.all() ? consultants.findTop200ByOrgIdOrderByDisplayNameAsc(v.orgId())
-            : v.consultantIds().isEmpty() ? List.of() : consultants.findByOrgIdAndIdIn(v.orgId(), v.consultantIds());
+            : v.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS).isEmpty() ? List.of()
+                : consultants.findByOrgIdAndIdIn(v.orgId(), v.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS));
         List<Option> cons = list.stream().limit(200).map(c -> new Option(c.getId(), c.getDisplayName())).toList();
         List<Option> cl = clientNames(v.orgId()).entrySet().stream().map(e -> new Option(e.getKey(), e.getValue()))
             .sorted(Comparator.comparing(Option::name, String.CASE_INSENSITIVE_ORDER)).toList();

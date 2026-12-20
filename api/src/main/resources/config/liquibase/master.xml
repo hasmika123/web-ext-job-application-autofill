@@ -169,5 +169,6 @@
     <include file="config/liquibase/changelog/20261219010000_org_resume_archive.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261220010000_mkt_submission_live_pair.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261220020000_job_data_quality.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261220030000_ent_marketer_visibility.xml" relativeToChangelogFile="false"/>
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->
 </databaseChangeLog>

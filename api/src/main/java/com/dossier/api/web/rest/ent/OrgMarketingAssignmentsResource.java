@@ -5,6 +5,7 @@ import com.dossier.api.service.dto.ent.MarketingAssignmentsDTO;
 import com.dossier.api.service.ent.IdempotencyService;
 import com.dossier.api.service.ent.marketing.AssignmentScheduleService;
 import com.dossier.api.service.ent.marketing.MarketingAssignmentsService;
+import com.dossier.api.service.ent.mkt.MarketerVisibilityService;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.web.rest.org.OrgPermissionRequired;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -35,13 +37,21 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrgMarketingAssignmentsResource {
 
     private final MarketingAssignmentsService service;
+    private final MarketerVisibilityService visibility;
     private final AssignmentScheduleService plans;
     private final IdempotencyService idempotency;
     private final DemoGuard demoGuard;
 
-    public OrgMarketingAssignmentsResource(MarketingAssignmentsService service, AssignmentScheduleService schedules, IdempotencyService idempotency, DemoGuard demoGuard) {
+    public OrgMarketingAssignmentsResource(
+        MarketingAssignmentsService service,
+        MarketerVisibilityService visibility,
+        AssignmentScheduleService schedules,
+        IdempotencyService idempotency,
+        DemoGuard demoGuard
+    ) {
         this.plans = schedules;
         this.service = service;
+        this.visibility = visibility;
         this.idempotency = idempotency;
         this.demoGuard = demoGuard;
     }
@@ -142,6 +152,34 @@ public class OrgMarketingAssignmentsResource {
         @PathVariable Long consultantId
     ) {
         return service.history(me, consultantId);
+    }
+
+    @Operation(
+        summary = "Visibility areas for one assignment",
+        description = "assignments.manage at a scope covering the current marketer. Returns the effective O6 areas and the documented standard default for each area."
+    )
+    @GetMapping("/consultants/{consultantId}/visibility")
+    @OrgPermissionRequired
+    public MarketingAssignmentsDTO.Visibility visibility(
+        @RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me,
+        @PathVariable Long consultantId
+    ) {
+        return visibility.get(me, consultantId);
+    }
+
+    @Operation(
+        summary = "Set visibility areas for one assignment",
+        description = "assignments.manage at a scope covering the current marketer. Body: allowedAreas, using PROFILE_CONTACT, RESUMES, APPLICATIONS, INTERVIEWS, SUBMISSIONS, PLACEMENT_CLIENT, TIMESHEETS or DOCUMENTS. The change is immediate, HIGH-risk audited, and the consultant receives an in-app notice."
+    )
+    @PutMapping("/consultants/{consultantId}/visibility")
+    @OrgPermissionRequired
+    public MarketingAssignmentsDTO.Visibility updateVisibility(
+        @RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me,
+        @PathVariable Long consultantId,
+        @RequestBody MarketingAssignmentsDTO.VisibilityRequest body
+    ) {
+        demoGuard.assertNotDemo();
+        return visibility.update(me, consultantId, body);
     }
 
     @Operation(summary = "Filter options of the table", description = "Statuses, priorities, availabilities, and the clients when the caller holds clients.view.")

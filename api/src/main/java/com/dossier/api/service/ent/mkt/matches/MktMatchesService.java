@@ -147,8 +147,8 @@ public class MktMatchesService {
         View view = scope.resolve(me, PAGE_KEY);
         Instant now = clock.instant();
         Long orgId = me.orgId();
-        List<RequirementMatch> live = matches.findLive(orgId, LIVE).stream().filter(m -> view.sees(m.getConsultantId())).toList();
-        Ctx ctx = load(orgId, live);
+        List<RequirementMatch> live = matches.findLive(orgId, LIVE).stream().filter(m -> view.allows(m.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)).toList();
+        Ctx ctx = load(orgId, live, view);
         Map<Long, RequirementMatch> byId = new HashMap<>();
         List<Row> all = new ArrayList<>();
         for (RequirementMatch m : live) {
@@ -190,8 +190,8 @@ public class MktMatchesService {
 
     private Detail detailOf(Long orgId, View view, Long matchId) {
         RequirementMatch m = matches.findByOrgIdAndId(orgId, matchId).orElseThrow(OrgNotFoundException::new);
-        scope.require(view, m.getConsultantId());
-        Ctx ctx = load(orgId, List.of(m));
+        MktScope.requireArea(view, m.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
+        Ctx ctx = load(orgId, List.of(m), view);
         Instant now = clock.instant();
         Row r = row(m, ctx, now);
         if (r == null) throw new OrgNotFoundException();
@@ -215,8 +215,8 @@ public class MktMatchesService {
         View page = scope.resolve(me, PAGE_KEY);
         View write = scope.resolve(me, ASSIGN_KEY);
         RequirementMatch m = matches.findByOrgIdAndId(me.orgId(), matchId).orElseThrow(OrgNotFoundException::new);
-        scope.require(page, m.getConsultantId());
-        scope.require(write, m.getConsultantId());
+        MktScope.requireArea(page, m.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
+        MktScope.requireArea(write, m.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
         if (!"ASSIGNED".equals(m.getStatus()) && !"SUGGESTED".equals(m.getStatus())) throw conflict("MATCH_STATE", "Only a suggested match can be assigned", m.getStatus());
         if ("SUGGESTED".equals(m.getStatus())) {
             ClientRequirement req = requirements.findByOrgIdAndId(me.orgId(), m.getRequirementId()).orElseThrow(OrgNotFoundException::new);
@@ -228,7 +228,7 @@ public class MktMatchesService {
             OpportunityAssignmentService.Options.none().confirmingDuplicate(confirm).withAudit(new OpportunityAssignmentService.Audit("MKT_MATCH_ASSIGN", "MATCH", String.valueOf(m.getId()),
                 r -> "consultantId=" + r.consultantId() + ";requirementId=" + r.jobId() + ";score=" + r.score())));
         if (assigned.refused()) throw conflict(assigned.reason(), OpportunityAssignmentService.CONSULTANT_PAUSED.equals(assigned.reason()) ? "This consultant is on a project and their marketing is paused, so nothing can be assigned" : "This consultant is not active, so nothing can be assigned", null);
-        return rowOf(me.orgId(), matches.findByOrgIdAndId(me.orgId(), matchId).orElseThrow(OrgNotFoundException::new));
+        return rowOf(me.orgId(), page, matches.findByOrgIdAndId(me.orgId(), matchId).orElseThrow(OrgNotFoundException::new));
     }
 
     /** SUGGESTED to DISMISSED (the suggestion is not a fit). Idempotent for a dismissed match; an assigned one stays assigned. */
@@ -236,21 +236,21 @@ public class MktMatchesService {
     public Row dismiss(OrgMembership me, Long matchId) {
         View page = scope.resolve(me, PAGE_KEY);
         RequirementMatch m = matches.findByOrgIdAndId(me.orgId(), matchId).orElseThrow(OrgNotFoundException::new);
-        scope.require(page, m.getConsultantId());
-        if ("DISMISSED".equals(m.getStatus())) return rowOf(me.orgId(), m);
+        MktScope.requireArea(page, m.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
+        if ("DISMISSED".equals(m.getStatus())) return rowOf(me.orgId(), page, m);
         if (!"SUGGESTED".equals(m.getStatus())) throw conflict("MATCH_STATE", "Only a suggested match can be dismissed", m.getStatus());
         m.setStatus("DISMISSED");
         matches.save(m);
         audit.record(me, "MKT_MATCH_DISMISS", "MATCH", null, String.valueOf(m.getId()), "consultantId=" + m.getConsultantId() + ";requirementId=" + m.getRequirementId());
-        return rowOf(me.orgId(), m);
+        return rowOf(me.orgId(), page, m);
     }
 
     private static OrgException conflict(String code, String message, String status) {
         return new OrgException(409, code, message, Map.of("status", status == null ? "" : status));
     }
 
-    private Row rowOf(Long orgId, RequirementMatch m) {
-        Row r = row(m, load(orgId, List.of(m)), clock.instant());
+    private Row rowOf(Long orgId, View view, RequirementMatch m) {
+        Row r = row(m, load(orgId, List.of(m), view), clock.instant());
         if (r == null) throw new OrgNotFoundException();
         return r;
     }
@@ -268,7 +268,7 @@ public class MktMatchesService {
         Map<Long, List<TalentApplication>> applications
     ) {}
 
-    private Ctx load(Long orgId, Collection<RequirementMatch> ms) {
+    private Ctx load(Long orgId, Collection<RequirementMatch> ms, View view) {
         Set<Long> consultantIds = new HashSet<>();
         Set<Long> reqIds = new HashSet<>();
         for (RequirementMatch m : ms) {
@@ -298,8 +298,10 @@ public class MktMatchesService {
             List<RequirementSkill> rsk = new ArrayList<>(requirementSkills.findByOrgIdAndRequirementIdIn(orgId, reqIds));
             rsk.sort(Comparator.comparing(s -> s.getSortOrder() == null ? 0 : s.getSortOrder()));
             for (RequirementSkill s : rsk) rSkills.computeIfAbsent(s.getRequirementId(), k -> new ArrayList<>()).add(s.getSkill());
-            resumes.findByOrgIdAndConsultantIdIn(orgId, consultantIds).forEach(r -> rv.computeIfAbsent(r.getConsultantId(), k -> new ArrayList<>()).add(r));
-            applications.findByOrgIdAndConsultantIdIn(orgId, consultantIds).forEach(a -> apps.computeIfAbsent(a.getConsultantId(), k -> new ArrayList<>()).add(a));
+            Set<Long> resumeIds = consultantIds.stream().filter(id -> view == null || view.allows(id, com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES)).collect(java.util.stream.Collectors.toSet());
+            if (!resumeIds.isEmpty()) resumes.findByOrgIdAndConsultantIdIn(orgId, resumeIds).forEach(r -> rv.computeIfAbsent(r.getConsultantId(), k -> new ArrayList<>()).add(r));
+            Set<Long> applicationIds = consultantIds.stream().filter(id -> view == null || view.allows(id, com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)).collect(java.util.stream.Collectors.toSet());
+            if (!applicationIds.isEmpty()) applications.findByOrgIdAndConsultantIdIn(orgId, applicationIds).forEach(a -> apps.computeIfAbsent(a.getConsultantId(), k -> new ArrayList<>()).add(a));
         }
         return new Ctx(cs, rs, cl, cSkills, primary, rSkills, rv, apps);
     }

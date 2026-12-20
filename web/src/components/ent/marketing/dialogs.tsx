@@ -14,10 +14,111 @@ import {
   type OverCapacity,
   type Row,
   type WorkloadReport,
+  type Visibility,
+  DEFAULT_MARKETER_VISIBILITY_KEYS,
+  MARKETER_VISIBILITY_AREAS,
 } from "@/lib/ent/marketing-assignments";
 
 /** What a dialog's submit answers: done, or a sentence to show, or the over-capacity figures (the dialog then offers "Assign anyway"). */
 export type SubmitOutcome = { ok: true } | { ok: false; error: string; over?: OverCapacity };
+
+/** Edit the O6 areas for one current assignment. The server remains the authority for keys, scope, audit and notices. */
+export function VisibilityDialog({
+  open,
+  onClose,
+  orgId,
+  consultantId,
+  marketerName,
+  onSaved,
+}: {
+  open: boolean;
+  onClose: () => void;
+  orgId: number;
+  consultantId: number | null;
+  marketerName: string;
+  onSaved: () => void;
+}) {
+  if (!open || consultantId == null) return null;
+  const id = consultantId;
+  return <VisibilityInner onClose={onClose} orgId={orgId} consultantId={id} marketerName={marketerName} onSaved={onSaved} />;
+}
+
+type VisibilityInnerProps = Omit<Parameters<typeof VisibilityDialog>[0], "open" | "consultantId"> & { consultantId: number };
+
+function VisibilityInner({ onClose, orgId, consultantId, marketerName, onSaved }: VisibilityInnerProps) {
+  const [state, setState] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "ok"; data: Visibility }>({ status: "loading" });
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setState({ status: "loading" });
+    void marketingApi.visibility(orgId, consultantId).then((r) => {
+      if (!alive) return;
+      if (r.ok) {
+        setSelected(new Set(r.data.areas.filter((a) => a.allowed).map((a) => a.key)));
+        setState({ status: "ok", data: r.data });
+      } else setState({ status: "error", message: errorSentence(r) });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orgId, consultantId]);
+
+  const toggle = (key: string) => setSelected((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+
+  async function save() {
+    setBusy(true);
+    const r = await marketingApi.updateVisibility(orgId, consultantId, [...selected]);
+    setBusy(false);
+    if (!r.ok) {
+      setState(() => ({ status: "error", message: errorSentence(r) }));
+      return;
+    }
+    onSaved();
+    onClose();
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`What can ${marketerName} see?`}
+      description="Choose the areas this marketer can access for this consultant. Changes apply immediately and are recorded."
+      className="max-w-lg"
+      footer={
+        <div className="flex w-full justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="button" onClick={() => void save()} disabled={state.status !== "ok" || busy} data-visibility-save>
+            {busy ? "Saving..." : "Save access"}
+          </Button>
+        </div>
+      }
+    >
+      {state.status === "loading" && <Skeleton className="h-48" />}
+      {state.status === "error" && <p role="alert" className="text-[13px] font-semibold text-danger-text">{state.message}</p>}
+      {state.status === "ok" && (
+        <div className="space-y-1.5" data-visibility-editor>
+          {state.data.areas.map((area) => (
+            <label key={area.key} className={`flex items-start gap-3 rounded-xl border border-line px-3 py-2.5 ${area.key === "PROFILE_CONTACT" ? "cursor-not-allowed bg-paper-2/30" : "cursor-pointer hover:bg-paper-2/50"}`}>
+              <Check checked={selected.has(area.key)} onChange={() => toggle(area.key)} disabled={area.key === "PROFILE_CONTACT"} label={`${area.key === "PROFILE_CONTACT" ? "Always allow" : "Allow"} ${area.label}`} />
+              <span className="min-w-0">
+                <span className="block text-[13.5px] font-semibold text-ink">{area.label}</span>
+                <span className="block text-[12px] text-muted">{area.key === "PROFILE_CONTACT" ? "Always available for assignment context" : area.standardDefault ? "Included by the standard default" : "Off by the standard default"}</span>
+              </span>
+            </label>
+          ))}
+          <p className="pt-2 text-[12px] text-muted">Profile and assignment context stay available so the marketer can identify who they are working with.</p>
+        </div>
+      )}
+    </Dialog>
+  );
+}
 
 const DEBOUNCE_MS = 250; // config-literal-ok: how long typing rests before the picker asks again (UI timing)
 
@@ -49,17 +150,23 @@ export function OverCapacityNotice({ name, over, onForce, busy }: { name: string
  * reassigns them. A heads-up shows before the call when the pick would go past the marketer's capacity; the API makes the final call
  * (409 OVER_CAPACITY, then "Assign anyway").
  */
-export function AssignDialog({ open, onClose, orgId, marketer, onSubmit }: { open: boolean; onClose: () => void; orgId: number; marketer: Marketer | null; onSubmit: (ids: number[], allowOver: boolean) => Promise<SubmitOutcome> }) {
+export type VisibilityByConsultant = Record<number, string[]>;
+
+export function AssignDialog({ open, onClose, orgId, marketer, onSubmit }: { open: boolean; onClose: () => void; orgId: number; marketer: Marketer | null; onSubmit: (ids: number[], allowOver: boolean, visibility: VisibilityByConsultant) => Promise<SubmitOutcome> }) {
   if (!open || !marketer) return null;
   return <AssignInner onClose={onClose} orgId={orgId} marketer={marketer} onSubmit={onSubmit} />;
 }
 
-function AssignInner({ onClose, orgId, marketer, onSubmit }: { onClose: () => void; orgId: number; marketer: Marketer; onSubmit: (ids: number[], allowOver: boolean) => Promise<SubmitOutcome> }) {
+function AssignInner({ onClose, orgId, marketer, onSubmit }: { onClose: () => void; orgId: number; marketer: Marketer; onSubmit: (ids: number[], allowOver: boolean, visibility: VisibilityByConsultant) => Promise<SubmitOutcome> }) {
   const [scope, setScope] = useState<"unassigned" | "others">("unassigned");
   const [q, setQ] = useState("");
   const dq = useDebounced(q);
   const [list, setList] = useState<{ status: "loading" } | { status: "error"; message: string } | { status: "ok"; items: Row[] }>({ status: "loading" });
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [pickedRows, setPickedRows] = useState<Map<number, Row>>(new Map());
+  const [defaultAreas, setDefaultAreas] = useState<Set<string>>(() => new Set(DEFAULT_MARKETER_VISIBILITY_KEYS));
+  const [customAreas, setCustomAreas] = useState<Map<number, Set<string>>>(new Map());
+  const [customizingId, setCustomizingId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [over, setOver] = useState<OverCapacity | null>(null);
@@ -82,20 +189,65 @@ function AssignInner({ onClose, orgId, marketer, onSubmit }: { onClose: () => vo
   }, [orgId, scope, dq, marketer.memberId, tick]);
 
   const items = list.status === "ok" ? list.items : [];
-  const toggle = (id: number) =>
-    setPicked((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
+  const toggle = (row: Row) => {
+    const selected = picked.has(row.consultantId);
+    setPicked((current) => {
+      const next = new Set(current);
+      if (selected) next.delete(row.consultantId);
+      else next.add(row.consultantId);
+      return next;
     });
+    if (selected) {
+      setPickedRows((current) => {
+        const next = new Map(current);
+        next.delete(row.consultantId);
+        return next;
+      });
+      setCustomAreas((current) => {
+        const next = new Map(current);
+        next.delete(row.consultantId);
+        return next;
+      });
+      setCustomizingId((current) => (current === row.consultantId ? null : current));
+    } else {
+      setPickedRows((current) => new Map(current).set(row.consultantId, row));
+    }
+  };
   const projected = marketer.assigned + picked.size;
   const warn = picked.size > 0 && projected > marketer.capacity;
+
+  const areaSetFor = (id: number) => customAreas.get(id) ?? defaultAreas;
+  const toggleArea = (id: number | null, key: string) => {
+    if (key === "PROFILE_CONTACT") return;
+    if (id == null) {
+      setDefaultAreas((current) => {
+        const next = new Set(current);
+        if (next.has(key)) next.delete(key);
+        else next.add(key);
+        return next;
+      });
+      return;
+    }
+    setCustomAreas((current) => {
+      const next = new Map(current);
+      const areas = new Set(next.get(id) ?? defaultAreas);
+      if (areas.has(key)) areas.delete(key);
+      else areas.add(key);
+      areas.add("PROFILE_CONTACT");
+      next.set(id, areas);
+      return next;
+    });
+  };
+
+  const visibility = [...picked].reduce<VisibilityByConsultant>((out, id) => {
+    out[id] = [...areaSetFor(id)];
+    return out;
+  }, {});
 
   async function submit(force: boolean) {
     setBusy(true);
     setError(null);
-    const r = await onSubmit([...picked], force);
+    const r = await onSubmit([...picked], force, visibility);
     setBusy(false);
     if (r.ok) onClose();
     else if (r.over) setOver(r.over);
@@ -133,6 +285,9 @@ function AssignInner({ onClose, orgId, marketer, onSubmit }: { onClose: () => vo
             onChange={(v) => {
               setScope(v as "unassigned" | "others");
               setPicked(new Set());
+              setPickedRows(new Map());
+              setCustomAreas(new Map());
+              setCustomizingId(null);
             }}
             options={[
               { value: "unassigned", label: "Unassigned consultants" },
@@ -155,7 +310,7 @@ function AssignInner({ onClose, orgId, marketer, onSubmit }: { onClose: () => vo
             {items.map((r) => (
               <li key={r.consultantId}>
                 <label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-paper-2/50">
-                  <Check checked={picked.has(r.consultantId)} onChange={() => toggle(r.consultantId)} label={`Select ${r.name}`} />
+                  <Check checked={picked.has(r.consultantId)} onChange={() => toggle(r)} label={`Select ${r.name}`} />
                   <MemberAvatar name={r.name} size={30} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-semibold text-ink">{r.name}</span>
@@ -168,6 +323,57 @@ function AssignInner({ onClose, orgId, marketer, onSubmit }: { onClose: () => vo
           </ul>
         )}
       </div>
+
+      {picked.size > 0 && (
+        <section className="mt-3 rounded-xl border border-line bg-paper-2/30 p-3" data-assign-visibility>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-[13.5px] font-semibold text-ink">Access for these consultants</h3>
+              <p className="mt-0.5 text-[12px] text-muted">The standard areas are pre-selected for everyone. Customize a consultant when this assignment needs a different view.</p>
+            </div>
+            <span className="shrink-0 text-[12px] font-semibold text-muted">Access applies to {picked.size}</span>
+          </div>
+          <div className="mt-3 space-y-1.5" data-assign-default-areas>
+            {MARKETER_VISIBILITY_AREAS.map((area) => (
+              <label key={area.key} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${area.key === "PROFILE_CONTACT" ? "cursor-not-allowed bg-paper-2/40" : "cursor-pointer hover:bg-paper-2/50"}`}>
+                <Check checked={defaultAreas.has(area.key)} onChange={() => toggleArea(null, area.key)} disabled={area.key === "PROFILE_CONTACT"} label={`${area.key === "PROFILE_CONTACT" ? "Always allow" : "Apply by default"} ${area.label}`} />
+                <span className="text-[12.5px] text-ink">{area.label}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-3 border-t border-line/70 pt-2.5" data-assign-customers>
+            <p className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">Per-consultant override</p>
+            {[...picked].map((id) => {
+              const row = pickedRows.get(id);
+              const custom = customAreas.has(id);
+              return (
+                <div key={id} className="rounded-lg px-2 py-1.5 hover:bg-paper-2/50">
+                  <div className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink">{row?.name ?? `Consultant ${id}`}</span>
+                    <span className="text-[11.5px] text-muted">{custom ? "Customized" : "Standard default"}</span>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setCustomizingId((current) => (current === id ? null : id))}>
+                      {customizingId === id ? "Close" : "Customize"}
+                    </Button>
+                  </div>
+                  {customizingId === id && (
+                    <div className="mt-2 space-y-1 border-l-2 border-accent pl-3" data-assign-customizer={id}>
+                      {MARKETER_VISIBILITY_AREAS.map((area) => (
+                        <label key={area.key} className={`flex items-center gap-2 rounded-lg px-2 py-1 ${area.key === "PROFILE_CONTACT" ? "cursor-not-allowed bg-paper-2/40" : "cursor-pointer hover:bg-paper-2/50"}`}>
+                          <Check checked={areaSetFor(id).has(area.key)} onChange={() => toggleArea(id, area.key)} disabled={area.key === "PROFILE_CONTACT"} label={`${area.key === "PROFILE_CONTACT" ? "Always allow" : "Allow"} ${area.label}`} />
+                          <span className="text-[12.5px] text-ink">{area.label}</span>
+                        </label>
+                      ))}
+                      <button type="button" className="pt-1 text-[12px] font-semibold text-accent hover:underline" onClick={() => setCustomAreas((current) => { const next = new Map(current); next.delete(id); return next; })}>
+                        Use standard default
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {warn && !over && (
         <p role="status" data-capacity-warning className="mt-3 rounded-lg bg-v2-amber-soft px-3 py-2 text-[12.5px] text-ink">

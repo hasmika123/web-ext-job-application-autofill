@@ -151,8 +151,8 @@ public class MktTalentService {
 
     private List<ConsultantProfile> visibleConsultants(MktScope.View view) {
         if (view.all()) return consultants.findActiveForOrg(view.orgId());
-        if (view.consultantIds().isEmpty()) return List.of();
-        return consultants.findActiveByIds(view.orgId(), view.consultantIds());
+        if (view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.PROFILE).isEmpty()) return List.of();
+        return consultants.findActiveByIds(view.orgId(), view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.PROFILE));
     }
 
     /** Builds every consultant's facts from a handful of batch queries (no per-row query). */
@@ -379,7 +379,7 @@ public class MktTalentService {
     @Transactional(readOnly = true)
     Detail detail(OrgMembership me, Long consultantId, Instant now) {
         MktScope.View view = scope.resolve(me, PERM_VIEW);
-        scope.require(view, consultantId);
+        MktScope.requireArea(view, consultantId, com.dossier.api.service.ent.mkt.MarketerAccess.Area.PROFILE);
         Long orgId = view.orgId();
         ConsultantProfile c = consultants.findActiveById(orgId, consultantId).orElseThrow(OrgNotFoundException::new);
         Fact fact = buildFacts(orgId, List.of(c), now).get(0);

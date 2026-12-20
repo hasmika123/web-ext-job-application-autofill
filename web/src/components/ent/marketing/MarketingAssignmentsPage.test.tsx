@@ -85,6 +85,29 @@ function answer(c: Call): { status: number; body?: unknown } {
     const body: ConsultantPage = { items: items.slice(page * size, page * size + size), page, size, total: items.length, hasMore: (page + 1) * size < items.length };
     return { status: 200, body };
   }
+  const visibility = /^\/consultants\/(\d+)\/visibility$/.exec(p);
+  if (visibility && c.method === "GET") {
+    return {
+      status: 200,
+      body: {
+        consultantId: Number(visibility[1]), marketerMemberId: 11,
+        areas: [
+          ["PROFILE_CONTACT", "Profile and contact", true, true], ["RESUMES", "Resumes", true, true], ["APPLICATIONS", "Applications", true, true],
+          ["INTERVIEWS", "Interviews", true, true], ["SUBMISSIONS", "Submissions", true, true], ["PLACEMENT_CLIENT", "Placement and client", false, false],
+          ["TIMESHEETS", "Timesheets", false, false], ["DOCUMENTS", "Documents", false, false],
+        ].map(([key, label, allowed, standardDefault]) => ({ key, label, allowed, standardDefault })),
+      },
+    };
+  }
+  if (visibility && c.method === "PUT") {
+    return {
+      status: 200,
+      body: {
+        consultantId: Number(visibility[1]), marketerMemberId: 11,
+        areas: [],
+      },
+    };
+  }
   if (p === "/assign") {
     const b = c.body as { consultantIds: number[]; marketerMemberId: number; allowOverCapacity?: boolean };
     const m = world.marketers.find((x) => x.id === b.marketerMemberId)!;
@@ -369,6 +392,19 @@ describe("Marketing Assignments: read only", () => {
 });
 
 describe("Marketing Assignments: changes with Undo", () => {
+  it("opens the per-assignment access editor and saves the selected areas", async () => {
+    await mount({ initialSearch: { m: "11" } });
+    openRowMenu("Daniel Clark");
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit access" }));
+    await settle(0);
+    const dialog = screen.getByRole("dialog", { name: /What can Jessica Davis see/ });
+    expect((within(dialog).getByRole("checkbox", { name: /Always allow Profile and contact/ }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Allow Applications" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save access" }));
+    await settle();
+    expect(calledWith("PUT", "/consultants/1/visibility")[0].body).toEqual({ allowedAreas: ["PROFILE_CONTACT", "RESUMES", "INTERVIEWS", "SUBMISSIONS"] });
+  });
+
   it("sets a priority from the row menu with an Idempotency-Key and Undo puts it back", async () => {
     await mount({ initialSearch: { m: "11" } });
     openRowMenu("Sophia Patel");
@@ -557,6 +593,21 @@ describe("Marketing Assignments: changes with Undo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Undo" })); // a first assignment is taken away again
     await settle();
     expect(world.assignments.has(5)).toBe(false);
+  });
+
+  it("saves a per-consultant access override from the assign sheet", async () => {
+    await mount({ initialSearch: { m: "13" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Assign consultants" })[0]);
+    await settle(300);
+    const dialog = screen.getByRole("dialog", { name: /Assign consultants to Ava Reed/ });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Select Zoe Unassigned" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Customize" }));
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Allow Placement and client" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Assign 1 consultant" }));
+    await settle();
+    expect(calledWith("PUT", "/consultants/5/visibility")[0].body).toEqual({
+      allowedAreas: ["PROFILE_CONTACT", "RESUMES", "APPLICATIONS", "INTERVIEWS", "SUBMISSIONS", "PLACEMENT_CLIENT"],
+    });
   });
 
   it("warns before the call when the pick would go past capacity", async () => {

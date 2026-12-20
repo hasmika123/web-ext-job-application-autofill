@@ -267,12 +267,15 @@ public class MktPerformanceService {
 
     private Book load(MktScope.View v, LocalDate placedSince) {
         Long orgId = v.orgId();
+        Set<Long> applicationConsultants = v.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
+        Set<Long> placementConsultants = v.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.PLACEMENT);
         List<TalentApplication> rows = v.all()
             ? apps.findByOrgId(orgId)
-            : v.consultantIds().isEmpty() ? List.of() : apps.findByOrgIdAndConsultantIdIn(orgId, v.consultantIds());
-        rows = rows.stream().filter(a -> v.sees(a.getConsultantId())).toList();
-        List<TalentPlacement> placed = v.all() || !v.consultantIds().isEmpty()
-            ? placements.findStartedSince(orgId, v.all(), ids(v), placedSince).stream().filter(p -> v.sees(p.getConsultantId())).toList()
+            : applicationConsultants.isEmpty() ? List.of() : apps.findByOrgIdAndConsultantIdIn(orgId, applicationConsultants);
+        rows = rows.stream().filter(a -> v.allows(a.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)).toList();
+        List<TalentPlacement> placed = v.all() || !placementConsultants.isEmpty()
+            ? placements.findStartedSince(orgId, v.all(), v.all() ? NO_IDS : placementConsultants, placedSince).stream()
+                .filter(p -> v.allows(p.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.PLACEMENT)).toList()
             : List.of();
 
         Set<Long> people = new HashSet<>();
@@ -322,7 +325,8 @@ public class MktPerformanceService {
     }
 
     private static Collection<Long> ids(MktScope.View v) {
-        return v.all() || v.consultantIds().isEmpty() ? NO_IDS : v.consultantIds();
+        Set<Long> visible = v.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
+        return v.all() || visible.isEmpty() ? NO_IDS : visible;
     }
 
     // ---- periods -----------------------------------------------------------------------------------------------------------------
@@ -458,7 +462,7 @@ public class MktPerformanceService {
     }
 
     private Double followRate(MktScope.View v, Instant from, Instant to) {
-        if (!v.all() && v.consultantIds().isEmpty()) return null;
+        if (!v.all() && v.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS).isEmpty()) return null;
         long due = followups.countDue(v.orgId(), v.all(), ids(v), from, to);
         return rate(followups.countDueAndCompleted(v.orgId(), v.all(), ids(v), from, to), due);
     }
@@ -676,11 +680,11 @@ public class MktPerformanceService {
         Instant cutoff = today.minusDays(QUIET_DAYS).atStartOfDay().toInstant(ZoneOffset.UTC);
         Map<Long, Instant> lastBy = new HashMap<>();
         for (A a : b.apps()) if (a.lastEvent() != null) lastBy.merge(a.app().getConsultantId(), a.lastEvent(), (x, y) -> x.isAfter(y) ? x : y);
-        long quiet = assigned.stream().filter(id -> v.sees(id) && (lastBy.get(id) == null || lastBy.get(id).isBefore(cutoff))).count();
+        long quiet = assigned.stream().filter(id -> v.allows(id, com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS) && (lastBy.get(id) == null || lastBy.get(id).isBefore(cutoff))).count();
         if (quiet > 0) out.add(new Action("quiet", "Follow up with " + quiet + (quiet == 1 ? " consultant" : " consultants"), "with no recent activity", "followups"));
 
         Set<Long> interviewing = new HashSet<>();
-        for (A a : b.apps()) if ("INTERVIEWING".equals(a.app().getStage()) && v.sees(a.app().getConsultantId())) interviewing.add(a.app().getConsultantId());
+        for (A a : b.apps()) if ("INTERVIEWING".equals(a.app().getStage()) && v.allows(a.app().getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) interviewing.add(a.app().getConsultantId());
         if (!interviewing.isEmpty()) {
             int n = interviewing.size();
             out.add(new Action("interviewing", "Focus on " + n + " high-potential " + (n == 1 ? "candidate" : "candidates"), "in interview stage", "interviews"));

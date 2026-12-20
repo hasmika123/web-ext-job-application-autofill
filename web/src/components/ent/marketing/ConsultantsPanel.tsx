@@ -114,6 +114,11 @@ export default function ConsultantsPanel({
       render: (r) => (
         <span className="block min-w-0">
           <PersonChip person={r.marketer} />
+          {r.visibility && (
+            <span className="mt-0.5 block text-[10px] leading-tight text-[var(--ent-soft)]" data-visibility-summary>
+              {r.visibility.allowedCount}/{r.visibility.totalAreas} areas shared
+            </span>
+          )}
           {(plans?.get(r.consultantId) ?? []).map((s) => (
             <span key={s.id} className="mt-0.5 block max-w-[9rem] text-[10px] leading-tight text-[var(--ent-soft)]" data-plan-note={s.kind}>
               {planNote(s)}

@@ -212,7 +212,7 @@ public class MktFromExtensionService {
     }
 
     private ConsultantResult assignOne(MktScope.View view, OrgMembership me, ClientRequirement job, Long consultantId, Clean c) {
-        if (!view.sees(consultantId)) return new ConsultantResult(consultantId, null, false, REASON_NOT_IN_SCOPE);
+        if (!view.allows(consultantId, com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) return new ConsultantResult(consultantId, null, false, REASON_NOT_IN_SCOPE);
         OpportunityAssignmentService.Options options = OpportunityAssignmentService.Options.none()
             .withNewMatch(null, "Saved by a marketer from the browser extension", "MANUAL")
             .withOpportunity(c.keyInfo(), c.priority(), c.dueOn());

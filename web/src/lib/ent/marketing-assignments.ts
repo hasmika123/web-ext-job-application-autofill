@@ -59,6 +59,41 @@ export interface Row {
   activeApps: number;
   lastActivityAt: string | null;
   assignedAt: string | null;
+  /** O6 access summary. Older board fixtures may omit it while the API rolls out. */
+  visibility?: VisibilitySummary;
+}
+
+export interface VisibilitySummary {
+  allowedAreas: string[];
+  allowedCount: number;
+  totalAreas: number;
+}
+
+export interface VisibilityArea {
+  key: string;
+  label: string;
+  allowed: boolean;
+  standardDefault: boolean;
+}
+
+/** The documented O6 choices used before an assignment exists. The API remains the authority for validation. */
+export const MARKETER_VISIBILITY_AREAS = [
+  { key: "PROFILE_CONTACT", label: "Profile and contact", standardDefault: true },
+  { key: "RESUMES", label: "Resumes", standardDefault: true },
+  { key: "APPLICATIONS", label: "Applications", standardDefault: true },
+  { key: "INTERVIEWS", label: "Interviews", standardDefault: true },
+  { key: "SUBMISSIONS", label: "Submissions", standardDefault: true },
+  { key: "PLACEMENT_CLIENT", label: "Placement and client", standardDefault: false },
+  { key: "TIMESHEETS", label: "Timesheets", standardDefault: false },
+  { key: "DOCUMENTS", label: "Documents", standardDefault: false },
+] as const;
+
+export const DEFAULT_MARKETER_VISIBILITY_KEYS = MARKETER_VISIBILITY_AREAS.filter((area) => area.standardDefault).map((area) => area.key);
+
+export interface Visibility {
+  consultantId: number;
+  marketerMemberId: number;
+  areas: VisibilityArea[];
 }
 
 export interface ConsultantPage {
@@ -563,6 +598,8 @@ export const marketingApi = {
   schedules: (orgId: number | string, consultantId?: number | null) =>
     call<{ items: Schedule[] }>(`${base(orgId)}/schedules${consultantId != null ? `?consultantId=${consultantId}` : ""}`, { cache: "no-store" }),
   cancelSchedule: (orgId: number | string, scheduleId: number, key: string = newKey()) => call<Schedule>(`${base(orgId)}/schedules/${scheduleId}/cancel`, post("POST", {}, key)),
+  visibility: (orgId: number | string, consultantId: number) => call<Visibility>(`${base(orgId)}/consultants/${consultantId}/visibility`, { cache: "no-store" }),
+  updateVisibility: (orgId: number | string, consultantId: number, allowedAreas: string[]) => call<Visibility>(`${base(orgId)}/consultants/${consultantId}/visibility`, post("PUT", { allowedAreas })),
 };
 
 /* ── Undo: the reverse of a change, from the `previous` values ───────────────────── */

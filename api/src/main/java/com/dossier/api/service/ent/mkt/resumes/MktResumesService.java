@@ -314,8 +314,8 @@ public class MktResumesService {
         Long orgId = view.orgId();
         List<OrgResume> rows;
         if (view.all()) rows = resumes.all(orgId);
-        else if (view.consultantIds().isEmpty()) return List.of();
-        else rows = resumes.forConsultants(orgId, view.consultantIds());
+        else if (view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES).isEmpty()) return List.of();
+        else rows = resumes.forConsultants(orgId, view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES));
         rows = rows.stream().filter(r -> !r.isArchived()).toList();
         if (rows.isEmpty()) return List.of();
         Set<Long> consultantIds = new LinkedHashSet<>();
@@ -330,7 +330,7 @@ public class MktResumesService {
         List<Item> out = new ArrayList<>();
         for (OrgResume r : rows) {
             ConsultantProfile c = consultants.get(r.getConsultantId());
-            if (c == null || !view.sees(r.getConsultantId())) continue; // a resume whose consultant is not visible never shows
+            if (c == null || !view.allows(r.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES)) continue; // a resume whose consultant is not visible never shows
             List<MktResumeEvent> evs = byResume.getOrDefault(r.getId(), List.of());
             String approval = approvalOf(r, evs);
             out.add(new Item(r, c, skillsOf(skills.getOrDefault(c.getId(), List.of())), evs, approval, hasFile(r, approval)));
@@ -342,7 +342,7 @@ public class MktResumesService {
     private Item one(MktScope.View view, Long id) {
         OrgResume r = resumes.byId(view.orgId(), id).orElseThrow(OrgNotFoundException::new);
         if (r.isArchived()) throw new OrgNotFoundException();
-        scope.require(view, r.getConsultantId());
+        MktScope.requireArea(view, r.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES);
         ConsultantProfile c = resumes.consultants(view.orgId(), List.of(r.getConsultantId())).stream().findFirst().orElseThrow(OrgNotFoundException::new);
         List<MktResumeEvent> evs = events.forResumes(view.orgId(), List.of(r.getId()));
         String approval = approvalOf(r, evs);
@@ -394,7 +394,7 @@ public class MktResumesService {
     private Row row(Item i, MktScope.View edit) {
         OrgResume r = i.resume();
         ConsultantProfile c = i.consultant();
-        boolean canEdit = edit != null && edit.sees(c.getId());
+        boolean canEdit = edit != null && edit.allows(c.getId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES);
         return new Row(
             r.getId(), c.getId(), c.getDisplayName(), c.getJobTitle(), null, r.getName(), r.getTargetRole(), r.getVersionNo() == null ? 1 : r.getVersionNo(),
             r.getUpdatedAt(), r.isPrimaryForOrg(), c.getProfileCompleteness() == null ? 0 : c.getProfileCompleteness(), i.approval(),

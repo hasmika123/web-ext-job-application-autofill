@@ -69,6 +69,8 @@ public final class EnterpriseSettingKeys {
     public static final String ORG_MARKETING_OVERLOAD_PCT = "org.marketing.overload_pct";
     public static final String ORG_MARKETING_BULK_MAX = "org.marketing.bulk_max";
     public static final String ORG_MARKETING_CAPACITY_MAX = "org.marketing.capacity_max";
+    /** O6: the default areas opened when an Org Admin creates or resets a marketer assignment. */
+    public static final String ORG_MARKETER_VISIBILITY_DEFAULT_AREAS = "org.marketer_visibility.default_areas";
     /**
      * Sprint 2 / B1 (pipeline guards): what happens when a consultant would be put in front of the same posting twice (WARN asks for a confirmation and a reason, BLOCK refuses),
      * the days within which the same job through another vendor still counts, the most consultants that may hold one posting at once (0 = off), the most open opportunities one
@@ -208,6 +210,7 @@ public final class EnterpriseSettingKeys {
     public static final String DEFAULT_TENANT_BASE_DOMAINS = "[\"kiwiply.com\"]";
 
     public static final String DEFAULT_CONSUMER_DOMAINS = "[\"gmail.com\",\"googlemail.com\",\"yahoo.com\",\"hotmail.com\",\"outlook.com\",\"live.com\",\"icloud.com\",\"me.com\",\"aol.com\",\"proton.me\",\"protonmail.com\",\"gmx.com\",\"mail.com\"]";
+    public static final String DEFAULT_MARKETER_VISIBILITY_AREAS = "[\"PROFILE_CONTACT\",\"RESUMES\",\"APPLICATIONS\",\"INTERVIEWS\",\"SUBMISSIONS\"]";
 
     private static final Pattern HOSTNAME = Pattern.compile("(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*");
     private static final String DEFAULT_LOCALES = "[\"en\",\"en-GB\",\"es\",\"fr\",\"de\"]";
@@ -295,6 +298,9 @@ public final class EnterpriseSettingKeys {
         integer(k, ORG_MARKETING_OVERLOAD_PCT, 90, 50, 100, Risk.LOW, "Marketing Assignments: a marketer counts as overloaded once assigned consultants reach this percent of their capacity. An organization can override it in org_setting.");
         integer(k, ORG_MARKETING_BULK_MAX, 200, 1, 1000, Risk.LOW, "Marketing Assignments: most consultants one assign, update, unassign or undo call may name. An organization can override it in org_setting.");
         integer(k, ORG_MARKETING_CAPACITY_MAX, 200, 1, 1000, Risk.LOW, "Marketing Assignments: the highest capacity (consultants at once) a marketer may be given. An organization can override it in org_setting.");
+        k.add(new Key(ORG_MARKETER_VISIBILITY_DEFAULT_AREAS, Type.JSON, DEFAULT_MARKETER_VISIBILITY_AREAS, null, null, null,
+            "Marketing Assignments O6: the areas opened by default when a marketer is assigned a consultant, as a JSON list of area keys. An organization can override it in org_setting; unknown areas and malformed values are ignored.",
+            EnterpriseSettingKeys::marketerVisibilityAreas, Risk.HIGH));
         k.add(new Key(ORG_PIPELINE_DUPLICATE_POLICY, Type.ENUM, "WARN", null, null, List.of("WARN", "BLOCK", "REQUIRE_APPROVAL"),
             "Duplicate-submission guard: when assigning or recording would put a consultant in front of the same posting twice (the same link or job, the same role through another vendor, or a posting too many consultants already hold), WARN answers 409 DUPLICATE_WARNING until the marketer confirms with a reason (audited), BLOCK refuses with 409 DUPLICATE_BLOCKED, REQUIRE_APPROVAL asks the marketer for a reason and sends the override to a Marketing Manager (409 DUPLICATE_APPROVAL_REQUIRED, decided on the Approvals page; where an override cannot be held it refuses like BLOCK). An organization can override it in org_setting.", null, Risk.MEDIUM));
         integer(k, ORG_PIPELINE_SAME_CLIENT_WINDOW_DAYS, 90, 1, 730, Risk.LOW, "Duplicate-submission guard: the same role for the same consultant through another vendor counts as a duplicate when the earlier assignment or application is at most this many days old. An organization can override it in org_setting.");
@@ -412,6 +418,15 @@ public final class EnterpriseSettingKeys {
             if (!e.isTextual() || e.textValue().length() > 20 || !LOCALE_TAG.matcher(e.textValue()).matches() || !seen.add(e.textValue())) return false;
         }
         return true;
+    }
+
+    /** A JSON list of distinct O6 visibility area keys. The service applies the same known-key list at runtime. */
+    public static boolean marketerVisibilityAreas(JsonNode n) {
+        if (n == null || !n.isArray() || n.isEmpty() || n.size() > 8) return false;
+        Set<String> seen = new java.util.HashSet<>();
+        Set<String> known = Set.of("PROFILE_CONTACT", "RESUMES", "APPLICATIONS", "INTERVIEWS", "SUBMISSIONS", "PLACEMENT_CLIENT", "TIMESHEETS", "DOCUMENTS");
+        for (JsonNode e : n) if (!e.isTextual() || !known.contains(e.textValue()) || !seen.add(e.textValue())) return false;
+        return seen.contains("PROFILE_CONTACT");
     }
 
     /** A JSON list of 1 to 50 lower-case hostnames (letters, digits, hyphens and dots; at most 253 characters). */

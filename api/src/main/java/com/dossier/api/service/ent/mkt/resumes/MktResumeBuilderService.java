@@ -118,10 +118,11 @@ public class MktResumeBuilderService {
         MktScope.View view = editView(me);
         List<ConsultantProfile> all = view.all()
             ? mktResumes.allConsultants(me.orgId())
-            : view.consultantIds().isEmpty() ? List.of() : mktResumes.consultants(me.orgId(), view.consultantIds());
+            : view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES).isEmpty() ? List.of()
+                : mktResumes.consultants(me.orgId(), view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES));
         return all
             .stream()
-            .filter(c -> view.sees(c.getId()) && "ACTIVE".equals(c.getStatus()))
+            .filter(c -> view.allows(c.getId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES) && "ACTIVE".equals(c.getStatus()))
             .sorted(Comparator.comparing((ConsultantProfile c) -> c.getDisplayName() == null ? "" : c.getDisplayName().toLowerCase(Locale.ROOT)))
             .map(c -> new NewResumeConsultant(c.getId(), c.getDisplayName(), c.getJobTitle(), accountOf(me.orgId(), c).isPresent()))
             .toList();
@@ -228,7 +229,7 @@ public class MktResumeBuilderService {
 
     private ConsultantProfile consultant(MktScope.View view, Long orgId, Long consultantId) {
         if (consultantId == null) throw new OrgNotFoundException();
-        scope.require(view, consultantId);
+        MktScope.requireArea(view, consultantId, com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES);
         ConsultantProfile c = consultants.findByOrgIdAndId(orgId, consultantId).orElseThrow(OrgNotFoundException::new);
         if (!"ACTIVE".equals(c.getStatus())) throw new OrgNotFoundException();
         return c;

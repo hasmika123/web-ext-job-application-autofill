@@ -156,8 +156,9 @@ public class MktSubmissionsService {
         Long orgId = view.orgId();
         List<ConsultantProfile> consultants;
         if (view.all()) consultants = submissions.findActiveConsultants(orgId);
-        else if (view.consultantIds().isEmpty()) consultants = List.of();
-        else consultants = submissions.findConsultants(orgId, view.consultantIds()).stream().filter(c -> "ACTIVE".equals(c.getStatus())).sorted(Comparator.comparing(c -> low(c.getDisplayName()))).toList();
+        else if (view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS).isEmpty()) consultants = List.of();
+        else consultants = submissions.findConsultants(orgId, view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS)).stream()
+            .filter(c -> "ACTIVE".equals(c.getStatus())).sorted(Comparator.comparing(c -> low(c.getDisplayName()))).toList();
         List<ClientRequirement> jobs = submissions.findOpenRequirements(orgId);
         Map<Long, String> clientNames = new HashMap<>();
         if (!jobs.isEmpty()) submissions.findClients(orgId, jobs.stream().map(ClientRequirement::getClientId).collect(java.util.stream.Collectors.toSet())).forEach(a -> clientNames.put(a.getId(), a.getName()));
@@ -174,7 +175,7 @@ public class MktSubmissionsService {
         if (consultantId == null || requirementId == null) throw OrgException.invalid("resume", "a consultant and a job are required");
         Long orgId = view.orgId();
         ConsultantProfile consultant = submissions.findConsultant(orgId, consultantId).orElseThrow(OrgNotFoundException::new);
-        scope.require(view, consultant.getId());
+        MktScope.requireArea(view, consultant.getId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS);
         submissions.findRequirement(orgId, requirementId).orElseThrow(OrgNotFoundException::new);
 
         Long pinnedId = submissions.findPinnedResumeId(orgId, consultantId, requirementId).orElse(null);
@@ -220,7 +221,7 @@ public class MktSubmissionsService {
         String note = cleanText("note", req.note(), 300);
         Long orgId = view.orgId();
         ConsultantProfile consultant = submissions.findConsultant(orgId, req.consultantId()).orElseThrow(OrgNotFoundException::new);
-        scope.require(view, consultant.getId());
+        MktScope.requireArea(view, consultant.getId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS);
         ClientRequirement job = submissions.findRequirement(orgId, req.requirementId()).orElseThrow(OrgNotFoundException::new);
         OrgResume resume = null;
         if (req.resumeId() != null) {
@@ -396,14 +397,16 @@ public class MktSubmissionsService {
     private MktSubmission live(MktScope.View view, Long id) {
         MktSubmission s = submissions.findByOrgIdAndId(view.orgId(), id).orElseThrow(OrgNotFoundException::new);
         if (s.getArchivedAt() != null) throw new OrgNotFoundException();
-        scope.require(view, s.getConsultantId());
+        MktScope.requireArea(view, s.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS);
         return s;
     }
 
     private List<MktSubmission> visible(MktScope.View view) {
         if (view.all()) return submissions.findByOrgIdAndArchivedAtIsNull(view.orgId());
-        if (view.consultantIds().isEmpty()) return List.of();
-        return submissions.findByOrgIdAndConsultantIdInAndArchivedAtIsNull(view.orgId(), view.consultantIds());
+        if (view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS).isEmpty()) return List.of();
+        return submissions.findByOrgIdAndConsultantIdInAndArchivedAtIsNull(view.orgId(), view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS)).stream()
+            .filter(s -> view.allows(s.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS))
+            .toList();
     }
 
     private Map<Long, List<MktSubmissionEvent>> eventsOf(Long orgId, List<MktSubmission> rows) {

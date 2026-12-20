@@ -134,7 +134,7 @@ public class ActForBuilderGate {
         authorization.require(AuthzRequest.of(orgId, List.of(MktResumesService.EDIT_KEY), Beneficiary.NONE, null, AuthzOperation.WRITE).withActor(me));
         OrgResume link = orgResumes.findByOrgIdAndId(orgId, linkId).orElseThrow(OrgNotFoundException::new);
         if (link.getResumeId() == null) throw new OrgNotFoundException();
-        scope.require(view, link.getConsultantId());
+        MktScope.requireArea(view, link.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES);
         ConsultantProfile c = consultants.findByOrgIdAndId(orgId, link.getConsultantId()).orElseThrow(OrgNotFoundException::new);
         if (c.getMemberId() == null || !"ACTIVE".equals(c.getStatus())) throw new OrgNotFoundException();
         User owner = members

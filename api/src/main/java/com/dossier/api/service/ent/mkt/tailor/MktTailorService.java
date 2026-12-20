@@ -167,7 +167,7 @@ public class MktTailorService {
         scope.resolve(me, MktOpportunitiesService.PERMISSION); // the job board's own key: a marketer who can't manage opportunities gets the generic 404 here
         Long orgId = me.orgId();
         MktOpportunityRow row = opportunities.findRow(orgId, matchId).orElseThrow(OrgNotFoundException::new);
-        scope.require(view, row.consultantId());
+        MktScope.requireArea(view, row.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES);
         if (row.oppId() == null || !"ASSIGNED".equals(row.matchStatus())) throw OrgException.coded(409, "NOT_ASSIGNED", "Tailor a resume once the job is assigned.", Map.of());
         ConsultantProfile c = consultants.findByOrgIdAndId(orgId, row.consultantId()).filter(x -> "ACTIVE".equals(x.getStatus())).orElseThrow(OrgNotFoundException::new);
         User owner = accountOf(orgId, c).orElseThrow(() -> OrgException.coded(409, "CONSULTANT_HAS_NO_ACCOUNT", "This consultant needs an organization account, so they can approve a resume made for them.", Map.of()));

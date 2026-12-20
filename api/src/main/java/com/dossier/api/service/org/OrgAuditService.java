@@ -153,6 +153,7 @@ public class OrgAuditService {
     // --- Target kinds ---
     public static final String TARGET_ORG = "ORG";
     public static final String TARGET_MEMBER = "MEMBER";
+    public static final String TARGET_CONSULTANT = "CONSULTANT";
     public static final String TARGET_GROUP = "GROUP";
     public static final String TARGET_RESUME = "RESUME";
     public static final String TARGET_REPORT = "REPORT";

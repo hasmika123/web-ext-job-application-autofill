@@ -187,7 +187,7 @@ public class MktInterviewsService {
         List<Long> reschedules = new ArrayList<>(java.util.Collections.nCopies(BUCKETS, 0L));
         Instant evFrom = weekStart.minus(WEEK.multipliedBy(BUCKETS - 1));
         for (Object[] row : events.findOccurrencesWithConsultant(orgId, MktInterviewEvent.RESCHEDULE_PROPOSED, evFrom, weekEnd)) {
-            if (!view.sees((Long) row[1])) continue;
+            if (!view.allows((Long) row[1], com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS)) continue;
             Instant at = (Instant) row[0];
             int k = (int) Math.floorDiv(Duration.between(evFrom, at).toMillis(), WEEK.toMillis());
             if (k >= 0 && k < BUCKETS) reschedules.set(k, reschedules.get(k) + 1);
@@ -346,7 +346,7 @@ public class MktInterviewsService {
     private Opened open(OrgMembership me, Long interviewId) {
         MktScope.View view = scope.resolve(me, PERMISSION);
         TalentInterview i = interviews.findByOrgIdAndId(view.orgId(), interviewId).orElseThrow(OrgNotFoundException::new);
-        scope.require(view, i.getConsultantId());
+        MktScope.requireArea(view, i.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS);
         return new Opened(me, view, i);
     }
 
@@ -405,7 +405,7 @@ public class MktInterviewsService {
 
     private static List<TalentInterview> visible(MktScope.View view, List<TalentInterview> rows) {
         List<TalentInterview> out = new ArrayList<>();
-        for (TalentInterview i : rows) if (view.sees(i.getConsultantId())) out.add(i);
+        for (TalentInterview i : rows) if (view.allows(i.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS)) out.add(i);
         return out;
     }
 

@@ -207,8 +207,9 @@ public class MktApplicationsService {
         Long orgId = view.orgId();
         List<TalentApplication> rows = view.all()
             ? apps.findByOrgId(orgId)
-            : view.consultantIds().isEmpty() ? List.of() : apps.findByOrgIdAndConsultantIdIn(orgId, view.consultantIds());
-        rows = rows.stream().filter(a -> view.sees(a.getConsultantId())).toList();
+            : view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS).isEmpty() ? List.of()
+                : apps.findByOrgIdAndConsultantIdIn(orgId, view.consultantIds(com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS));
+        rows = rows.stream().filter(a -> view.allows(a.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)).toList();
         if (rows.isEmpty()) return new Loaded(List.of(), 0, Map.of());
 
         Map<Long, ConsultantProfile> byConsultant = new HashMap<>();
@@ -546,7 +547,7 @@ public class MktApplicationsService {
     private TalentApplication writable(OrgMembership me, String writeKey, Long applicationId) {
         MktScope.View view = readGate(me, writeKey);
         TalentApplication app = apps.findByOrgIdAndId(view.orgId(), applicationId).orElseThrow(OrgNotFoundException::new);
-        scope.require(view, app.getConsultantId());
+        MktScope.requireArea(view, app.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
         ConsultantProfile c = consultants.findByOrgIdAndIdIn(view.orgId(), List.of(app.getConsultantId())).stream().findFirst().orElseThrow(OrgNotFoundException::new);
         // A seat must share FULL before the org writes on its records. A profile WITHOUT a seat has nobody to consent and nothing private to protect:
         // the marketer's own record of it stays writable (these rows never carry a personal application, so recordStage's ownership rule never bites).

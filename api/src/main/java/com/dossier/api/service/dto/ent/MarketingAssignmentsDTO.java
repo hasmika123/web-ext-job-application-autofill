@@ -40,8 +40,11 @@ public final class MarketingAssignmentsDTO {
         String priority,
         int activeApps,
         Instant lastActivityAt,
-        Instant assignedAt
+        Instant assignedAt,
+        VisibilitySummary visibility
     ) {}
+
+    public record VisibilitySummary(List<String> allowedAreas, int allowedCount, int totalAreas) {}
 
     public record Page(List<Row> items, int page, int size, long total, boolean hasMore) {}
 
@@ -77,6 +80,13 @@ public final class MarketingAssignmentsDTO {
 
     /** Set a field on many assignments. Exactly one of priority, status, backupMemberId or clearBackup is applied. */
     public record UpdateRequest(List<Long> consultantIds, String priority, String status, Long backupMemberId, Boolean clearBackup, String reason) {}
+
+    /** O6 assignment-level visibility editor: keys are the documented area keys, not role permissions. */
+    public record VisibilityArea(String key, String label, boolean allowed, boolean standardDefault) {}
+
+    public record Visibility(Long consultantId, Long marketerMemberId, List<VisibilityArea> areas) {}
+
+    public record VisibilityRequest(List<String> allowedAreas) {}
 
     public record UnassignRequest(List<Long> consultantIds, String reason) {}
 

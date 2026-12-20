@@ -10,12 +10,14 @@ import com.dossier.api.repository.ent.MarketingBoardRepository;
 import com.dossier.api.repository.ent.talent.ClientAccountRepository;
 import com.dossier.api.repository.ent.talent.ConsultantProfileRepository;
 import com.dossier.api.repository.ent.talent.MarketerAssignmentRepository;
+import com.dossier.api.repository.ent.talent.MarketerAssignmentVisibilityRepository;
 import com.dossier.api.repository.ent.talent.MarketerCapacityRepository;
 import com.dossier.api.service.dto.ent.MarketingAssignmentsDTO;
 import com.dossier.api.service.dto.ent.MarketingAssignmentsDTO.*;
 import com.dossier.api.service.ent.OrgRoleService;
 import com.dossier.api.service.ent.RoleTemplates;
 import com.dossier.api.service.ent.TalentDemoSeeder;
+import com.dossier.api.service.ent.mkt.MarketerAccess;
 import com.dossier.api.service.ent.members.MemberAccess;
 import com.dossier.api.service.ent.mgmt.TeamScope;
 import com.dossier.api.service.org.OrgAuditService;
@@ -99,6 +101,8 @@ public class MarketingAssignmentsService {
     static final String NOTE = "Earlier figures are rebuilt from assignment and marketer timestamps; moves and removals are not versioned, so the past is as the rows stand today.";
 
     private final MarketerAssignmentRepository assignments;
+    private final MarketerAssignmentVisibilityRepository assignmentVisibility;
+    private final MarketerAccess marketerAccess;
     private final MarketerCapacityRepository capacities;
     private final ConsultantProfileRepository consultants;
     private final ClientAccountRepository clients;
@@ -115,6 +119,8 @@ public class MarketingAssignmentsService {
     @Autowired
     public MarketingAssignmentsService(
         MarketerAssignmentRepository assignments,
+        MarketerAssignmentVisibilityRepository assignmentVisibility,
+        MarketerAccess marketerAccess,
         MarketerCapacityRepository capacities,
         ConsultantProfileRepository consultants,
         ClientAccountRepository clients,
@@ -127,11 +133,13 @@ public class MarketingAssignmentsService {
         AssignmentLifecycleService lifecycle,
         AssignmentScheduleService schedules
     ) {
-        this(assignments, capacities, consultants, clients, board, access, roles, audit, json, limits, lifecycle, schedules, Clock.systemUTC());
+        this(assignments, assignmentVisibility, marketerAccess, capacities, consultants, clients, board, access, roles, audit, json, limits, lifecycle, schedules, Clock.systemUTC());
     }
 
     MarketingAssignmentsService(
         MarketerAssignmentRepository assignments,
+        MarketerAssignmentVisibilityRepository assignmentVisibility,
+        MarketerAccess marketerAccess,
         MarketerCapacityRepository capacities,
         ConsultantProfileRepository consultants,
         ClientAccountRepository clients,
@@ -149,6 +157,8 @@ public class MarketingAssignmentsService {
         this.lifecycle = lifecycle;
         this.schedules = schedules;
         this.assignments = assignments;
+        this.assignmentVisibility = assignmentVisibility;
+        this.marketerAccess = marketerAccess;
         this.capacities = capacities;
         this.consultants = consultants;
         this.clients = clients;
@@ -503,6 +513,7 @@ public class MarketingAssignmentsService {
             }
             row.setLastActivityAt(now);
             assignments.save(row);
+            if (marketerChanges && row.getId() != null) assignmentVisibility.deleteByOrgIdAndAssignmentId(orgId, row.getId());
             s.assignmentByConsultant.put(id, row);
             Map<String, Object> details = new LinkedHashMap<>();
             details.put("to", target.getMemberId());
@@ -957,10 +968,12 @@ public class MarketingAssignmentsService {
     private Row row(ConsultantProfile c, MarketerAssignment a, Map<Long, String> names, Map<Long, Integer> apps) {
         Person marketer = a == null ? null : new Person(a.getMarketerMemberId(), names.getOrDefault(a.getMarketerMemberId(), "Member"));
         Person backup = a == null || a.getBackupMemberId() == null ? null : new Person(a.getBackupMemberId(), names.getOrDefault(a.getBackupMemberId(), "Member"));
+        List<String> allowed = a == null ? List.of() : marketerAccess.allowedAreas(c.getOrgId(), a).stream().map(MarketerAccess.Area::key).sorted().toList();
         return new Row(
             c.getId(), c.getDisplayName(), c.getJobTitle(), c.getEmail(), c.getAvailabilityStatus(), marketer, backup,
             a == null ? null : a.getStatus(), a == null ? null : a.getPriority(), apps.getOrDefault(c.getId(), 0),
-            a == null ? null : a.getLastActivityAt(), a == null ? null : a.getAssignedAt()
+            a == null ? null : a.getLastActivityAt(), a == null ? null : a.getAssignedAt(),
+            new VisibilitySummary(allowed, allowed.size(), MarketerAccess.Area.values().length)
         );
     }
 

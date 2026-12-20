@@ -238,7 +238,7 @@ public class MktActivityService {
     public ActionResult create(OrgMembership me, CreateRequest req) {
         MktScope.View v = scope.resolve(me, WRITE_PERMISSION);
         Long orgId = v.orgId();
-        scope.require(v, req.consultantId());
+        MktScope.requireArea(v, req.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
         ConsultantProfile consultant = consultants.findByOrgIdAndIdIn(orgId, List.of(req.consultantId())).stream().findFirst().orElseThrow(OrgNotFoundException::new);
         ClientAccount client = req.clientAccountId() == null ? null : clients.findByOrgIdAndId(orgId, req.clientAccountId()).orElseThrow(OrgNotFoundException::new);
         Type type = Type.parse(req.type()).filter(t -> t.manual).orElseThrow(() -> OrgException.invalid("type", "must be one of " + Type.manualTypes().stream().map(Enum::name).collect(Collectors.joining(", "))));
@@ -274,7 +274,7 @@ public class MktActivityService {
     public ActionResult updateStatus(OrgMembership me, Long id, String status) {
         MktScope.View v = scope.resolve(me, WRITE_PERMISSION);
         MktActivity a = manual.findByOrgIdAndId(v.orgId(), id).orElseThrow(OrgNotFoundException::new);
-        scope.require(v, a.getConsultantId());
+        MktScope.requireArea(v, a.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS);
         String next = oneOf("status", status, MktActivity.STATUSES);
         if (!next.equals(a.getStatus())) {
             String prev = a.getStatus();
@@ -297,6 +297,7 @@ public class MktActivityService {
         List<Item> out = new ArrayList<>();
 
         for (Object[] r : resumeFeed.feed(org, all, ids, from, to, cap)) {
+            if (!v.allows((Long) r[4], com.dossier.api.service.ent.mkt.MarketerAccess.Area.RESUMES)) continue;
             Type t = MktActivityTypes.resume((String) r[1]);
             if (t == null) continue;
             String detail = clean((String) r[3]);
@@ -304,17 +305,20 @@ public class MktActivityService {
             out.add(feed("RESUME", (Long) r[0], t, sub, (Instant) r[6], (Long) r[5], (Long) r[4], null, null, null));
         }
         for (Object[] r : opportunityFeed.feed(org, all, ids, from, to, cap)) {
+            if (!v.allows((Long) r[3], com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) continue;
             Type t = MktActivityTypes.opportunity((String) r[1]);
             if (t == null) continue;
             out.add(feed("OPPORTUNITY", (Long) r[0], t, with(t.phrase, (String) r[5]), (Instant) r[7], (Long) r[6], (Long) r[3], (Long) r[4], null, null));
         }
         for (Object[] r : submissionFeed.feed(org, all, ids, from, to, cap)) {
+            if (!v.allows((Long) r[5], com.dossier.api.service.ent.mkt.MarketerAccess.Area.SUBMISSIONS)) continue;
             Type t = MktActivityTypes.submission((String) r[1], (String) r[3]);
             if (t == null) continue;
             String detail = clean((String) r[4]);
             out.add(feed("SUBMISSION", (Long) r[0], t, detail != null ? detail : with(t.phrase, (String) r[7]), (Instant) r[9], (Long) r[8], (Long) r[5], (Long) r[6], null, null));
         }
         for (Object[] r : followupFeed.feed(org, all, ids, from, to, cap)) {
+            if (!v.allows((Long) r[3], com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) continue;
             Type t = MktActivityTypes.followup((String) r[1], (String) r[2]);
             if (t == null) continue;
             String note = clean((String) r[2]);
@@ -323,6 +327,7 @@ public class MktActivityService {
             out.add(feed("FOLLOWUP", (Long) r[0], t, sub, (Instant) r[9], (Long) r[8], (Long) r[3], (Long) r[4], clean((String) r[6]), null));
         }
         for (Object[] r : interviewFeed.feed(org, all, ids, from, to, cap)) {
+            if (!v.allows((Long) r[3], com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS)) continue;
             Type t = MktActivityTypes.interview((String) r[1]);
             if (t == null) continue;
             String detail = clean((String) r[2]);
@@ -341,6 +346,7 @@ public class MktActivityService {
         Map<Long, ShareScope> consent = consents(org, consentIds);
 
         for (Object[] r : appRows) {
+            if (!v.allows((Long) r[4], com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) continue;
             Type t = MktActivityTypes.application((String) r[1], (String) r[2]);
             if (t == null) continue;
             ShareScope s = consent.getOrDefault((Long) r[4], ShareScope.NONE);
@@ -358,6 +364,7 @@ public class MktActivityService {
         Map<Long, Long> marketerOf = new HashMap<>();
         if (!placementConsultants.isEmpty()) for (MarketerAssignment a : assignments.findByOrgIdAndConsultantIdIn(org, placementConsultants)) marketerOf.put(a.getConsultantId(), a.getMarketerMemberId());
         for (Object[] r : placementRows) {
+            if (!v.allows((Long) r[3], com.dossier.api.service.ent.mkt.MarketerAccess.Area.PLACEMENT)) continue;
             if (consent.get((Long) r[3]) != ShareScope.FULL) continue;
             Instant at = ((LocalDate) r[5]).atStartOfDay().toInstant(ZoneOffset.UTC);
             String tag = "ACTIVE".equals(r[2]) ? "Active" : "Ended";
@@ -365,7 +372,10 @@ public class MktActivityService {
             out.add(new Item(i.id(), i.source(), i.type(), i.title(), i.subtitle(), i.at(), i.actorId(), i.consultantId(), i.clientId(), i.clientLabel(), tag, i.status(), false, false));
         }
 
-        for (MktActivity a : manual.findBetween(org, all, ids, from, to, cap)) out.add(item(a));
+        for (MktActivity a : manual.findBetween(org, all, ids, from, to, cap)) {
+            if (a.getConsultantId() != null && !v.allows(a.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) continue;
+            out.add(item(a));
+        }
         return out.stream().filter(i -> within(i.at(), from, to)).toList();
     }
 
@@ -479,7 +489,7 @@ public class MktActivityService {
         List<MktFollowupDto.Row> due = new ArrayList<>(followups.today(v));
         due.addAll(followups.upcoming(v));
         for (MktFollowupDto.Row f : due) {
-            if (f.dueAt() == null || f.dueAt().isBefore(now) || !f.dueAt().isBefore(end) || !v.sees(f.consultantId())) continue;
+            if (f.dueAt() == null || f.dueAt().isBefore(now) || !f.dueAt().isBefore(end) || !v.allows(f.consultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) continue;
             String title = f.counterpart() == null || f.counterpart().isBlank() ? f.title() : f.title() + ": " + f.counterpart();
             out.add(new Upcoming("FOLLOWUP:" + f.id(), "FOLLOWUP", followupIcon(f.channel()), title, f.consultantName(), f.dueAt()));
         }
@@ -495,13 +505,14 @@ public class MktActivityService {
         Map<Long, String> consultantNames = consultantNames(v.orgId(), consultantIds);
         Map<Long, String> clientNames = clientNames(v.orgId(), clientIds);
         for (Object[] r : interviews) {
-            if (!v.sees((Long) r[2])) continue;
+            if (!v.allows((Long) r[2], com.dossier.api.service.ent.mkt.MarketerAccess.Area.INTERVIEWS)) continue;
             String client = r[3] == null ? null : clientNames.get((Long) r[3]);
             String round = clean((String) r[4]);
             String title = "Interview" + (client == null ? "" : ": " + client) + (round == null ? "" : " (" + round + ")");
             out.add(new Upcoming("INTERVIEW:" + r[0], "INTERVIEW", "calendar", title, consultantNames.getOrDefault((Long) r[2], ""), (Instant) r[1]));
         }
         for (MktActivity a : planned) {
+            if (a.getConsultantId() != null && !v.allows(a.getConsultantId(), com.dossier.api.service.ent.mkt.MarketerAccess.Area.APPLICATIONS)) continue;
             Type t = Type.parse(a.getActivityType()).orElse(Type.APPLICATION_NOTE);
             out.add(new Upcoming("MANUAL:" + a.getId(), "MANUAL", t.group.icon, a.getTitle(), consultantNames.getOrDefault(a.getConsultantId(), ""), a.getOccurredAt()));
         }
@@ -602,7 +613,8 @@ public class MktActivityService {
     }
 
     private Options options(MktScope.View v, List<Item> inRange, Names n) {
-        List<Option> cons = consultants.findVisible(v.orgId(), v.all(), ids(v), PageRequest.of(0, OPTION_CAP)).stream().map(c -> new Option(c.getId(), c.getDisplayName())).toList();
+        List<Option> cons = consultants.findVisible(v.orgId(), v.all(), ids(v, com.dossier.api.service.ent.mkt.MarketerAccess.Area.PROFILE), PageRequest.of(0, OPTION_CAP)).stream()
+            .map(c -> new Option(c.getId(), c.getDisplayName())).toList();
         List<Option> cli = clients.findAllByName(v.orgId(), PageRequest.of(0, OPTION_CAP)).stream().map(c -> new Option(c.getId(), c.getName())).toList();
         Map<Long, Option> owners = new LinkedHashMap<>();
         for (Item i : inRange) {
@@ -685,6 +697,11 @@ public class MktActivityService {
 
     private static Collection<Long> ids(MktScope.View v) {
         return v.all() || v.consultantIds().isEmpty() ? NO_IDS : v.consultantIds();
+    }
+
+    private static Collection<Long> ids(MktScope.View v, com.dossier.api.service.ent.mkt.MarketerAccess.Area area) {
+        Set<Long> visible = v.consultantIds(area);
+        return v.all() || visible.isEmpty() ? NO_IDS : visible;
     }
 
     private static String clean(String s) {
