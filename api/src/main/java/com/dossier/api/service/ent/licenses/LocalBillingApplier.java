@@ -1,7 +1,6 @@
 package com.dossier.api.service.ent.licenses;
 
 import com.dossier.api.service.org.OrgMembership;
-import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
@@ -21,10 +20,5 @@ public class LocalBillingApplier implements LicenseChangeApplier {
     @Override
     public OrgLicenseService.Detail apply(OrgMembership me, Long consultantId, boolean hasLicence, Set<String> features, Long quoteId) {
         return hasLicence ? licenses.setFeatures(me, consultantId, features, quoteId) : licenses.give(me, consultantId, features, quoteId);
-    }
-
-    @Override
-    public OrgLicenseService.Detail apply(OrgMembership me, Long consultantId, boolean hasLicence, Set<String> features, Map<String, Integer> quantities, Long quoteId) {
-        return hasLicence ? licenses.setFeatures(me, consultantId, features, quantities, quoteId) : licenses.give(me, consultantId, features, quantities, quoteId);
     }
 }
