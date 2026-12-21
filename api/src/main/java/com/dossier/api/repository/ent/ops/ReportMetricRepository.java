@@ -24,4 +24,6 @@ public interface ReportMetricRepository extends Repository<ReportMetric, Long> {
     long countByOrgId(Long orgId);
 
     List<ReportMetric> findByOrgIdAndDefinitionIdOrderBySortOrderAsc(Long orgId, Long definitionId);
+
+    void deleteByOrgIdAndDefinitionId(Long orgId, Long definitionId);
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import DashboardPage from "@/components/ent/dashboard/DashboardPage";
 import ReportsPage from "@/components/ent/reports/ReportsPage";
+import IntegrationsPage from "@/components/ent/integrations/IntegrationsPage";
 import { accountsPageFor } from "@/components/ent/accounts-ws/registry";
 import { marketingPageFor, marketingRedirect } from "@/components/ent/marketer-ws/registry";
 import { mgmtPageFor } from "@/components/ent/mgmt-ws/registry";
@@ -54,6 +55,9 @@ export default async function WorkspaceCatchAll({ params, searchParams }: { para
   if (hit.kind === "page" && workspace === "admin" && (slug ?? []).length === 1 && slug?.[0] === "reports" && can(me, "reports.view") && me.org.id) {
     // Reports is the Administration workspace's page only; the other workspaces' Reports entries keep "on the way" (their own scopes, their own phase).
     return <ReportsPage orgId={me.org.id} orgName={me.org.displayName} />;
+  }
+  if (hit.kind === "page" && workspace === "admin" && (slug ?? []).length === 1 && slug?.[0] === "integrations" && can(me, "integrations.manage") && me.org.id) {
+    return <IntegrationsPage orgId={me.org.id} orgName={me.org.displayName} canManage />;
   }
   if (workspace === "marketing") {
     // pages merged into tabs in the UI refresh (Phase 1): the old addresses open their tab

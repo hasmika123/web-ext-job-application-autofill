@@ -33,12 +33,15 @@ public interface ReportDefinitionRepository extends Repository<ReportDefinition,
 
     List<ReportDefinition> findByOrgIdAndStatusAndScheduleFrequencyNot(Long orgId, String status, String scheduleFrequency);
 
+    @Query("select d from ReportDefinition d where d.orgId = :orgId and d.status = 'ACTIVE' and d.scheduleFrequency <> 'NONE' and d.nextRunAt is not null and d.nextRunAt <= :now order by d.id asc")
+    List<ReportDefinition> findDueByOrgId(@Param("orgId") Long orgId, @Param("now") java.time.Instant now);
+
     long countByOrgIdAndStatus(Long orgId, String status);
 
     long countByOrgIdAndStatusAndScheduleFrequencyNot(Long orgId, String status, String scheduleFrequency);
 
     /** The Reports Library: every filter optional ({@code null} = no filter, {@code q} empty = all, lower case); {@code q} matches name or description. */
-    @Query("select d from ReportDefinition d where d.orgId = :orgId and d.status = 'ACTIVE' and (:type is null or d.reportType = :type) and (:ownerId is null or d.ownerMemberId = :ownerId) "
+    @Query("select d from ReportDefinition d where d.orgId = :orgId and d.status <> 'DELETED' and (:family is null or d.family = :family) and (:type is null or d.reportType = :type) and (:ownerId is null or d.ownerMemberId = :ownerId) "
         + "and (:frequency is null or d.scheduleFrequency = :frequency) and (:q = '' or lower(d.name) like concat('%', :q, '%') or lower(d.description) like concat('%', :q, '%'))")
-    Page<ReportDefinition> search(@Param("orgId") Long orgId, @Param("type") String type, @Param("ownerId") Long ownerId, @Param("frequency") String frequency, @Param("q") String q, Pageable pageable);
+    Page<ReportDefinition> search(@Param("orgId") Long orgId, @Param("family") String family, @Param("type") String type, @Param("ownerId") Long ownerId, @Param("frequency") String frequency, @Param("q") String q, Pageable pageable);
 }

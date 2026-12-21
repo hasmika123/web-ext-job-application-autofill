@@ -11,6 +11,8 @@ import com.dossier.api.domain.ent.billing.UsageCounter;
 import com.dossier.api.domain.ent.billing.UsageEvent;
 import com.dossier.api.repository.ent.billing.UsageCounterRepository;
 import com.dossier.api.repository.ent.billing.UsageEventRepository;
+import com.dossier.api.service.ent.integrations.OrgDomainEvent;
+import com.dossier.api.service.ent.integrations.OrgDomainEventPublisher;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -55,6 +57,25 @@ class JpaMatchingUsageLedgerTest {
         assertThat(reservation.status()).isEqualTo(MatchingUsageLedger.ReserveStatus.EXISTING);
         assertThat(reservation.id()).isEqualTo(99L);
         verifyNoInteractions(counters);
+    }
+
+    @Test
+    void publishesUsageThresholdEventsWhenAReservationCrossesTheConfiguredBoundaries() {
+        UsageCounter counter = counter(15L);
+        when(events.findByOrgIdAndIdempotencyKey(7L, "run-1")).thenReturn(Optional.empty());
+        when(counters.findByOrgIdAndConsultantIdAndFeatureKeyAndPeriodKey(7L, 41L, "ai.job_matching", "M:2026-11"))
+            .thenReturn(Optional.of(counter));
+        when(counters.saveAndFlush(any(UsageCounter.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(events.saveAndFlush(any(UsageEvent.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        OrgDomainEventPublisher publisher = mock(OrgDomainEventPublisher.class);
+        ledger.setDomainEvents(publisher);
+
+        ledger.reserve(request("run-1", 5));
+
+        org.mockito.ArgumentCaptor<OrgDomainEvent> event = org.mockito.ArgumentCaptor.forClass(OrgDomainEvent.class);
+        verify(publisher, org.mockito.Mockito.times(2)).publish(event.capture());
+        assertThat(event.getAllValues()).extracting(OrgDomainEvent::type).containsOnly("usage.threshold");
+        assertThat(event.getAllValues()).extracting(e -> e.data().get("thresholdPct")).containsExactly(80, 100);
     }
 
     @Test

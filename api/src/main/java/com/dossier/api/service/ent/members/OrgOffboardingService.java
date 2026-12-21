@@ -13,6 +13,8 @@ import com.dossier.api.repository.org.OrgMemberRepository;
 import com.dossier.api.service.dto.ent.MemberActionDTO;
 import com.dossier.api.service.dto.ent.MemberDTO;
 import com.dossier.api.service.ent.TenantScoped;
+import com.dossier.api.service.ent.integrations.OrgDomainEvent;
+import com.dossier.api.service.ent.integrations.OrgDomainEventPublisher;
 import com.dossier.api.service.org.DataShareService;
 import com.dossier.api.service.org.OrgAuditService;
 import com.dossier.api.service.org.OrgException;
@@ -94,6 +96,9 @@ public class OrgOffboardingService {
     // Field-injected and optional (O4, doc 19 S8): absent in hand-wired tests, where the preview keeps the legacy "records kept" text.
     @Autowired(required = false)
     private EnterpriseAccountLifecycle accounts;
+
+    @Autowired(required = false)
+    private OrgDomainEventPublisher domainEvents;
 
     @Autowired
     public OrgOffboardingService(
@@ -378,6 +383,13 @@ public class OrgOffboardingService {
         details.put("reassignments", reassignments.size());
         details.put("actorMemberId", actorMemberId);
         record(orgId, actorLogin, actorRole, OrgAuditService.MEMBER_REMOVE, seat, details, "HIGH");
+        if (domainEvents != null) {
+            Map<String, Object> eventData = new LinkedHashMap<>();
+            eventData.put("memberId", seat.getId());
+            eventData.put("mode", mode);
+            if (seat.getRole() != null) eventData.put("role", seat.getRole().name());
+            domainEvents.publish(new OrgDomainEvent(orgId, "member.left", "member", String.valueOf(seat.getId()), eventData));
+        }
         return lines;
     }
 

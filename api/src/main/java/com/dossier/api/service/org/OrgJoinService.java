@@ -21,12 +21,15 @@ import com.dossier.api.service.UserService;
 import com.dossier.api.service.ent.OrgRoleService;
 import com.dossier.api.service.ent.TenantContext;
 import com.dossier.api.service.ent.TenantContextHolder;
+import com.dossier.api.service.ent.integrations.OrgDomainEvent;
+import com.dossier.api.service.ent.integrations.OrgDomainEventPublisher;
 import com.dossier.api.service.dto.org.JoinAcceptRequest;
 import com.dossier.api.service.dto.org.JoinPreviewDTO;
 import com.dossier.api.service.dto.org.JoinResultDTO;
 import com.dossier.api.service.org.DataShareService.ShareContext;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +75,7 @@ public class OrgJoinService {
     private final InviteCeilingChecker ceiling;
     private final AccountScopes accountScopes;
     private final UserService userService;
+    private final OrgDomainEventPublisher domainEvents;
 
     public OrgJoinService(
         OrganizationRepository orgs,
@@ -90,7 +94,8 @@ public class OrgJoinService {
         InviteAcceptance acceptance,
         InviteCeilingChecker ceiling,
         AccountScopes accountScopes,
-        UserService userService
+        UserService userService,
+        OrgDomainEventPublisher domainEvents
     ) {
         this.orgs = orgs;
         this.members = members;
@@ -109,6 +114,7 @@ public class OrgJoinService {
         this.ceiling = ceiling;
         this.accountScopes = accountScopes;
         this.userService = userService;
+        this.domainEvents = domainEvents;
     }
 
     // ---- preview (public) ---------------------------------------------------------------------------------------------
@@ -322,6 +328,7 @@ public class OrgJoinService {
         OrgMembership me = new OrgMembership(org.getId(), seat.getId(), user.getId(), user.getLogin(), seat.getRole(), OrgMemberStatus.ACTIVE, org.getStatus());
         dataShare.grant(me, scope, null, consentVersion == null || consentVersion.isBlank() ? OrgShareConsent.CURRENT : consentVersion, ctx);
         audit.record(me, OrgAuditService.MEMBER_JOIN, OrgAuditService.TARGET_MEMBER, user.getLogin(), String.valueOf(seat.getId()), details + " scope=" + scope);
+        domainEvents.publish(new OrgDomainEvent(me.orgId(), "member.joined", "member", String.valueOf(seat.getId()), Map.of("memberId", seat.getId(), "login", user.getLogin(), "role", seat.getRole().name())));
         return new JoinResultDTO(org.getId(), org.getSlug(), org.getName(), seat.getId(), seat.getRole(), scope, List.of(), null);
     }
 

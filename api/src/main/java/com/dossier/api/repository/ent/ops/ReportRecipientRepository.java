@@ -24,4 +24,6 @@ public interface ReportRecipientRepository extends Repository<ReportRecipient, L
     long countByOrgId(Long orgId);
 
     List<ReportRecipient> findByOrgIdAndDefinitionId(Long orgId, Long definitionId);
+
+    void deleteByOrgIdAndDefinitionId(Long orgId, Long definitionId);
 }

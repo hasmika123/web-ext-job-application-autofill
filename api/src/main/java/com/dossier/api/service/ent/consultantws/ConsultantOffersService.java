@@ -11,6 +11,8 @@ import com.dossier.api.service.ent.authz.AuthzOperation;
 import com.dossier.api.service.ent.authz.AuthzRequest;
 import com.dossier.api.service.ent.authz.Beneficiary;
 import com.dossier.api.service.ent.placements.PlacementHireService;
+import com.dossier.api.service.ent.integrations.OrgDomainEvent;
+import com.dossier.api.service.ent.integrations.OrgDomainEventPublisher;
 import com.dossier.api.service.ent.consultantws.ConsultantOffersDTO.Activity;
 import com.dossier.api.service.ent.consultantws.ConsultantOffersDTO.Decision;
 import com.dossier.api.service.ent.consultantws.ConsultantOffersDTO.Detail;
@@ -78,6 +80,8 @@ public class ConsultantOffersService {
     private final CwsOfferEventRepository events;
     private final PlacementHireService hire;
     private final Clock clock;
+    @Autowired(required = false)
+    private OrgDomainEventPublisher domainEvents;
 
     @Autowired
     public ConsultantOffersService(ConsultantHomeService gate, AuthorizationService authorization, CwsOfferRepository offers, CwsOfferEventRepository events, PlacementHireService hire) {
@@ -256,6 +260,9 @@ public class ConsultantOffersService {
                 offers.saveAndFlush(accepted);
                 events.save(CwsOfferEvent.of(accepted, CwsOfferEvent.HIRED, "Placement created", now).by(CwsOfferEvent.BY_SYSTEM, null, "Recorded from the accepted offer. Nothing was signed or sent by Kiwiply."));
             }
+        }
+        if (CwsOffer.ACCEPTED.equals(to) && domainEvents != null) {
+            domainEvents.publish(new OrgDomainEvent(org, "offer.accepted", "offer", String.valueOf(current.getId()), Map.of("offerId", current.getId())));
         }
         return new Decision(id, to, now);
     }

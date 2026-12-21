@@ -23,6 +23,11 @@ public final class OrgStorageKeys {
         return orgPrefix(orgId) + "branding/";
     }
 
+    public static String reportExportKey(Long orgId, Long exportId, String suffix) {
+        String safeSuffix = suffix == null || suffix.isBlank() ? "csv" : suffix.replaceAll("[^A-Za-z0-9._-]", "");
+        return orgPrefix(orgId) + "reports/exports/" + exportId + "-" + java.util.UUID.randomUUID() + "." + safeSuffix;
+    }
+
     /** {@code org/{orgId}/branding/{kind}-{hash}.{ext}}; {@code hash} is the first 12 hex chars of the SHA-256 of the stored bytes. */
     public static String brandingKey(Long orgId, String kind, String hash, String ext) {
         if (!BRANDING_KINDS.contains(kind)) throw new IllegalArgumentException("unknown branding asset kind");

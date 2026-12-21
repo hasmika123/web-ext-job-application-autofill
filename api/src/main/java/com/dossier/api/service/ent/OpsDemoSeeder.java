@@ -54,6 +54,7 @@ import com.dossier.api.repository.ent.talent.MarketerAssignmentRepository;
 import com.dossier.api.repository.ent.talent.TalentPlacementRepository;
 import com.dossier.api.repository.org.OrgGroupRepository;
 import com.dossier.api.repository.org.OrganizationRepository;
+import com.dossier.api.service.ent.reports.ReportScheduleCalculator;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DayOfWeek;
@@ -1047,8 +1048,7 @@ public class OpsDemoSeeder {
                 d.setLastRunAt(latest.getStartedAt());
                 d.setLastRunStatus(latest.getStatus());
                 d.setLastRunSummary(latest.getSummary());
-                if ("WEEKLY".equals(s.freq())) d.setNextRunAt(latest.getStartedAt().plus(7, ChronoUnit.DAYS));
-                else if ("MONTHLY".equals(s.freq())) d.setNextRunAt(at(date(latest.getStartedAt()).plusMonths(1), 0).plusSeconds(latest.getStartedAt().getEpochSecond() - at(date(latest.getStartedAt()), 0).getEpochSecond()));
+                d.setNextRunAt(ReportScheduleCalculator.nextRun(s.freq(), s.day(), s.time(), latest.getStartedAt()));
                 d.setUpdatedAt(now);
             }
             definitionRepo.saveAll(defs);

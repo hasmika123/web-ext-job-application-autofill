@@ -2,6 +2,7 @@ package com.dossier.api.repository.org;
 
 import com.dossier.api.domain.enumeration.OrgMemberStatus;
 import com.dossier.api.domain.enumeration.OrgRole;
+import com.dossier.api.domain.enumeration.PermissionScope;
 import com.dossier.api.domain.org.OrgMember;
 import java.util.Collection;
 import java.util.List;
@@ -33,6 +34,21 @@ public interface OrgMemberRepository extends Repository<OrgMember, Long> {
 
     /** The people holding one of {@code roles} in the organization with the given seat status (who is told when a policy is decided). */
     List<OrgMember> findByOrgIdAndRoleInAndStatus(Long orgId, Collection<OrgRole> roles, OrgMemberStatus status);
+
+    /** Active members who hold an organization-scoped permission, including data-backed enterprise roles. */
+    @Query(
+        "select distinct m from OrgMember m where m.orgId = :orgId and m.status = :status and (" +
+        "m.role in (com.dossier.api.domain.enumeration.OrgRole.OWNER, com.dossier.api.domain.enumeration.OrgRole.ADMIN) or " +
+        "exists (select 1 from OrgMemberRole mr, OrgRolePermission p, OrgRoleDefinition r where mr.orgId = :orgId and mr.memberId = m.id " +
+        "and mr.endsAt is null and p.roleId = mr.roleId and p.permissionKey = :permissionKey and p.scope = :scope " +
+        "and r.id = mr.roleId and (r.orgId = :orgId or r.orgId is null))) order by m.id"
+    )
+    List<OrgMember> findByOrgIdAndPermissionKeyAndScopeAndStatus(
+        @Param("orgId") Long orgId,
+        @Param("permissionKey") String permissionKey,
+        @Param("scope") PermissionScope scope,
+        @Param("status") OrgMemberStatus status
+    );
 
     long countByOrgIdAndRoleAndStatus(Long orgId, OrgRole role, OrgMemberStatus status);
 

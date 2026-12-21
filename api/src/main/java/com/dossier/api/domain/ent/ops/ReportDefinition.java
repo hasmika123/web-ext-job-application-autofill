@@ -31,8 +31,17 @@ public class ReportDefinition implements Serializable {
     @Column(name = "source_key", length = 40, nullable = false)
     private String sourceKey;
 
+    @Column(name = "family", length = 20, nullable = false)
+    private String family = "ADMIN";
+
+    @Column(name = "params_json", columnDefinition = "json")
+    private String paramsJson;
+
     @Column(name = "owner_member_id")
     private Long ownerMemberId;
+
+    @Column(name = "updated_by_member_id")
+    private Long updatedByMemberId;
 
     @Column(name = "status", length = 20, nullable = false)
     private String status = "ACTIVE";
@@ -81,8 +90,14 @@ public class ReportDefinition implements Serializable {
     public void setReportType(String reportType) { this.reportType = reportType; }
     public String getSourceKey() { return sourceKey; }
     public void setSourceKey(String sourceKey) { this.sourceKey = sourceKey; }
+    public String getFamily() { return family; }
+    public void setFamily(String family) { this.family = family; }
+    public String getParamsJson() { return paramsJson; }
+    public void setParamsJson(String paramsJson) { this.paramsJson = paramsJson; }
     public Long getOwnerMemberId() { return ownerMemberId; }
     public void setOwnerMemberId(Long ownerMemberId) { this.ownerMemberId = ownerMemberId; }
+    public Long getUpdatedByMemberId() { return updatedByMemberId; }
+    public void setUpdatedByMemberId(Long updatedByMemberId) { this.updatedByMemberId = updatedByMemberId; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getScheduleFrequency() { return scheduleFrequency; }

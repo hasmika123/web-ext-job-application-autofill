@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 import com.dossier.api.domain.enumeration.OrgRole;
 import com.dossier.api.domain.org.OrgAuditEvent;
 import com.dossier.api.repository.org.OrgAuditEventRepository;
+import com.dossier.api.service.ent.integrations.OrgDomainEvent;
+import com.dossier.api.service.ent.integrations.OrgDomainEventPublisher;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.List;
@@ -86,6 +88,32 @@ class OrgAuditServiceTest {
         ArgumentCaptor<OrgAuditEvent> captor = ArgumentCaptor.forClass(OrgAuditEvent.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getDetails()).hasSize(OrgAuditService.DETAILS_MAX);
+    }
+
+    @Test
+    void bridgesExistingActionsWithoutCopyingSensitiveAuditDetails() {
+        OrgDomainEventPublisher events = Mockito.mock(OrgDomainEventPublisher.class);
+        service.setDomainEvents(events);
+
+        service.record(7L, "priya", OrgRole.ADMIN, "MKT_APPROVAL_APPROVE", "MKT_APPROVAL_REQUEST", null, "42", "salary=$200/hr email=person@example.com", null);
+
+        ArgumentCaptor<OrgDomainEvent> captor = ArgumentCaptor.forClass(OrgDomainEvent.class);
+        verify(events).publish(captor.capture());
+        OrgDomainEvent event = captor.getValue();
+        assertThat(event.type()).isEqualTo("approval.decided");
+        assertThat(event.orgId()).isEqualTo(7L);
+        assertThat(event.subjectId()).isEqualTo("42");
+        assertThat(event.data()).containsEntry("action", "MKT_APPROVAL_APPROVE").containsEntry("targetId", "42").doesNotContainKey("details");
+    }
+
+    @Test
+    void ignoresAuditActionsOutsideTheWebhookCatalogue() {
+        OrgDomainEventPublisher events = Mockito.mock(OrgDomainEventPublisher.class);
+        service.setDomainEvents(events);
+
+        service.record(7L, OrgRole.ADMIN, OrgAuditService.ORG_SETTINGS, OrgAuditService.TARGET_ORG, null, "7", "contains no webhook event");
+
+        org.mockito.Mockito.verifyNoInteractions(events);
     }
 
     @Test

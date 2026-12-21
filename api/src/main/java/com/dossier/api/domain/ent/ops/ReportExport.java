@@ -43,6 +43,12 @@ public class ReportExport implements Serializable {
     @Column(name = "size_kb")
     private Integer sizeKb;
 
+    @Column(name = "file_key", length = 255)
+    private String fileKey;
+
+    @Column(name = "row_count")
+    private Integer rowCount;
+
     @Column(name = "expires_at")
     private Instant expiresAt;
 
@@ -66,6 +72,10 @@ public class ReportExport implements Serializable {
     public void setFileName(String fileName) { this.fileName = fileName; }
     public Integer getSizeKb() { return sizeKb; }
     public void setSizeKb(Integer sizeKb) { this.sizeKb = sizeKb; }
+    public String getFileKey() { return fileKey; }
+    public void setFileKey(String fileKey) { this.fileKey = fileKey; }
+    public Integer getRowCount() { return rowCount; }
+    public void setRowCount(Integer rowCount) { this.rowCount = rowCount; }
     public Instant getExpiresAt() { return expiresAt; }
     public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
 }

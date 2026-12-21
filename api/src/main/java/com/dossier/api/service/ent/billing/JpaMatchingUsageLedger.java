@@ -4,9 +4,14 @@ import com.dossier.api.domain.ent.billing.UsageCounter;
 import com.dossier.api.domain.ent.billing.UsageEvent;
 import com.dossier.api.repository.ent.billing.UsageCounterRepository;
 import com.dossier.api.repository.ent.billing.UsageEventRepository;
+import com.dossier.api.service.ent.integrations.OrgDomainEvent;
+import com.dossier.api.service.ent.integrations.OrgDomainEventPublisher;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +29,16 @@ public class JpaMatchingUsageLedger implements MatchingUsageLedger {
 
     private final UsageEventRepository events;
     private final UsageCounterRepository counters;
+    private OrgDomainEventPublisher domainEvents;
 
     public JpaMatchingUsageLedger(UsageEventRepository events, UsageCounterRepository counters) {
         this.events = events;
         this.counters = counters;
+    }
+
+    @Autowired(required = false)
+    void setDomainEvents(OrgDomainEventPublisher domainEvents) {
+        this.domainEvents = domainEvents;
     }
 
     @Override
@@ -46,6 +57,7 @@ public class JpaMatchingUsageLedger implements MatchingUsageLedger {
         counter.setUsed(used + request.quantity());
         counter.setUpdatedAt(request.now());
         counters.saveAndFlush(counter);
+        publishThresholds(request, used, used + request.quantity());
 
         UsageEvent event = new UsageEvent();
         event.setOrgId(request.orgId());
@@ -72,6 +84,22 @@ public class JpaMatchingUsageLedger implements MatchingUsageLedger {
         event.setExpiresAt(request.now().plusSeconds(request.ttlSeconds()));
         UsageEvent saved = events.saveAndFlush(event);
         return new Reservation(saved.getId(), ReserveStatus.RESERVED, request.quantity(), RESERVED);
+    }
+
+    private void publishThresholds(Request request, long before, long after) {
+        if (domainEvents == null || request.allowance() <= 0) return;
+        for (int threshold : new int[] { 80, 100 }) {
+            if (before * 100L < request.allowance() * threshold && after * 100L >= request.allowance() * threshold) {
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("featureKey", request.featureKey());
+                data.put("unit", request.unit());
+                data.put("periodKey", request.periodKey());
+                data.put("thresholdPct", threshold);
+                data.put("used", after);
+                data.put("allowance", request.allowance());
+                domainEvents.publish(new OrgDomainEvent(request.orgId(), "usage.threshold", "usage", request.featureKey(), data));
+            }
+        }
     }
 
     @Override

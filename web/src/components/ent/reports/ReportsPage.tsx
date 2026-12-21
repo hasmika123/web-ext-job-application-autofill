@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { BarChart, Button, DonutChart, DownloadIcon, EmptyState, ErrorState, RefreshIcon, Skeleton, cn, chartColor } from "@kiwiply/ui";
+import { BarChart, Button, DonutChart, DownloadIcon, EmptyState, ErrorState, RefreshIcon, Skeleton, Tab, TabList, Tabs, cn, chartColor } from "@kiwiply/ui";
 import PageHeader from "@/components/ent/shell/ShellContext";
 import {
   DEFAULT_RANGE,
@@ -21,6 +21,7 @@ import {
   type Overview,
   type RangeDays,
 } from "@/lib/ent/reports";
+import ReportLibraryPanel from "./ReportLibraryPanel";
 
 const CARD = "ent-card min-w-0 px-[14px] pb-3.5 pt-3";
 
@@ -30,6 +31,7 @@ const CARD = "ent-card min-w-0 px-[14px] pb-3.5 pt-3";
  * can run when the file is opened: see `csvCell`). A 7-day delta appears only where the API could compute one.
  */
 export default function ReportsPage({ orgId, orgName, scope = "organization", basePath }: { orgId: number; orgName: string; scope?: "organization" | "team"; basePath?: string }) {
+  const [section, setSection] = useState<"overview" | "library" | "exports">("overview");
   const [range, setRange] = useState<RangeDays>(DEFAULT_RANGE);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed" | "denied">("loading");
@@ -71,7 +73,20 @@ export default function ReportsPage({ orgId, orgName, scope = "organization", ba
     <div data-reports data-status={status} className="ent-page flex flex-col gap-4 sm:gap-[17px]">
       <PageHeader title="Reports" subtitle={scope === "team" ? `How the marketing team at ${orgName} is doing: consultants, applications, interviews and placements.` : `How ${orgName} is doing: consultants, applications, interviews and placements.`} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {scope === "organization" ? (
+        <Tabs value={section} onValueChange={(value) => setSection(value as "overview" | "library" | "exports")} variant="underline" className="ent-tabs ent-card !inline-flex !w-auto max-w-full px-2">
+          <TabList aria-label="Report sections" className="!gap-3 overflow-x-auto">
+            <Tab value="overview" className="!px-1 !py-2.5 !text-[13px]">Overview</Tab>
+            <Tab value="library" className="!px-1 !py-2.5 !text-[13px]">Library</Tab>
+            <Tab value="exports" className="!px-1 !py-2.5 !text-[13px]">Exports</Tab>
+          </TabList>
+        </Tabs>
+      ) : null}
+
+      {section === "library" && scope === "organization" ? <ReportLibraryPanel orgId={orgId} view="library" /> : null}
+      {section === "exports" && scope === "organization" ? <ReportLibraryPanel orgId={orgId} view="exports" /> : null}
+
+      {section === "overview" ? <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Date range" className="inline-flex rounded-[10px] border border-[var(--ent-control-border)] bg-paper p-0.5">
           {RANGES.map((d) => (
             <button
@@ -94,9 +109,9 @@ export default function ReportsPage({ orgId, orgName, scope = "organization", ba
             <DownloadIcon size={16} /> Download CSV
           </Button>
         </div>
-      </div>
+      </div> : null}
 
-      {status === "failed" ? (
+      {section !== "overview" && scope === "organization" ? null : status === "failed" ? (
         <ErrorState what="the reports" description="The numbers didn't load. Nothing has changed." onRetry={() => void load(range)} variant="inline" className="rounded-[var(--radius-lg)] border border-line bg-paper" />
       ) : loading && !overview ? (
         <Skeletons />

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="ent-6-5-report-library-fields" author="codex">
+        <addColumn tableName="report_definition">
+            <column name="family" type="varchar(20)" defaultValue="ADMIN"><constraints nullable="false"/></column>
+            <column name="params_json" type="json"/>
+            <column name="updated_by_member_id" type="bigint"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="report_definition" baseColumnNames="org_id, updated_by_member_id"
+            constraintName="fk_report_definition_updated_by_member" referencedTableName="org_member" referencedColumnNames="org_id, id"/>
+        <createIndex tableName="report_definition" indexName="ix_report_definition_family">
+            <column name="org_id"/><column name="family"/><column name="status"/>
+        </createIndex>
+        <addColumn tableName="report_export">
+            <column name="file_key" type="varchar(255)"/>
+            <column name="row_count" type="int"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="report_export" columnName="row_count"/>
+            <dropColumn tableName="report_export" columnName="file_key"/>
+            <dropForeignKeyConstraint baseTableName="report_definition" constraintName="fk_report_definition_updated_by_member"/>
+            <dropIndex tableName="report_definition" indexName="ix_report_definition_family"/>
+            <dropColumn tableName="report_definition" columnName="updated_by_member_id"/>
+            <dropColumn tableName="report_definition" columnName="params_json"/>
+            <dropColumn tableName="report_definition" columnName="family"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="ent-6-5-org-webhooks" author="codex" runInTransaction="false">
+        <preConditions onFail="MARK_RAN"><not><tableExists tableName="org_webhook"/></not></preConditions>
+        <createTable tableName="org_webhook">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="org_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="name" type="varchar(80)"><constraints nullable="false"/></column>
+            <column name="url" type="varchar(500)"><constraints nullable="false"/></column>
+            <column name="active_key" type="varchar(600)"/>
+            <column name="secret_enc" type="varchar(1024)"><constraints nullable="false"/></column>
+            <column name="events_json" type="json"><constraints nullable="false"/></column>
+            <column name="status" type="varchar(20)" defaultValue="ACTIVE"><constraints nullable="false"/></column>
+            <column name="failure_count" type="int" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="last_delivery_at" type="${datetimeType}"/>
+            <column name="last_status" type="smallint"/>
+            <column name="created_by_member_id" type="bigint"/>
+            <column name="created_at" type="${datetimeType}"><constraints nullable="false"/></column>
+            <column name="updated_at" type="${datetimeType}"><constraints nullable="false"/></column>
+            <column name="version" type="int" defaultValueNumeric="0"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="org_webhook" baseColumnNames="org_id" constraintName="fk_org_webhook_org" referencedTableName="organization" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="org_webhook" baseColumnNames="org_id, created_by_member_id" constraintName="fk_org_webhook_creator" referencedTableName="org_member" referencedColumnNames="org_id, id"/>
+        <addUniqueConstraint tableName="org_webhook" columnNames="active_key" constraintName="uk_org_webhook_active_key"/>
+        <createIndex tableName="org_webhook" indexName="ix_org_webhook_status"><column name="org_id"/><column name="status"/></createIndex>
+        <createTable tableName="org_webhook_delivery">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="org_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="webhook_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="event_id" type="varchar(36)"><constraints nullable="false"/></column>
+            <column name="event_type" type="varchar(40)"><constraints nullable="false"/></column>
+            <column name="payload_json" type="json"><constraints nullable="false"/></column>
+            <column name="attempt" type="smallint" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="status" type="varchar(20)" defaultValue="PENDING"><constraints nullable="false"/></column>
+            <column name="response_status" type="smallint"/>
+            <column name="response_ms" type="int"/>
+            <column name="error" type="varchar(200)"/>
+            <column name="next_attempt_at" type="${datetimeType}"><constraints nullable="false"/></column>
+            <column name="delivered_at" type="${datetimeType}"/>
+            <column name="created_at" type="${datetimeType}"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="org_webhook_delivery" baseColumnNames="org_id" constraintName="fk_org_webhook_delivery_org" referencedTableName="organization" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="org_webhook_delivery" baseColumnNames="org_id, webhook_id" constraintName="fk_org_webhook_delivery_webhook" referencedTableName="org_webhook" referencedColumnNames="org_id, id" onDelete="CASCADE"/>
+        <addUniqueConstraint tableName="org_webhook_delivery" columnNames="org_id, id" constraintName="uk_org_webhook_delivery_org_id"/>
+        <createIndex tableName="org_webhook_delivery" indexName="ix_org_webhook_delivery_due"><column name="org_id"/><column name="status"/><column name="next_attempt_at"/></createIndex>
+        <createIndex tableName="org_webhook_delivery" indexName="ix_org_webhook_delivery_hook"><column name="org_id"/><column name="webhook_id"/><column name="created_at"/></createIndex>
+        <rollback>
+            <dropTable tableName="org_webhook_delivery" cascadeConstraints="true"/>
+            <dropUniqueConstraint tableName="org_webhook" constraintName="uk_org_webhook_active_key"/>
+            <dropTable tableName="org_webhook" cascadeConstraints="true"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

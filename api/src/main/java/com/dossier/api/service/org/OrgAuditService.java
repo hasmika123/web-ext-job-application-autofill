@@ -6,11 +6,17 @@ import com.dossier.api.repository.org.OrgAuditEventRepository;
 import com.dossier.api.security.SecurityUtils;
 import com.dossier.api.service.ent.TenantContext;
 import com.dossier.api.service.ent.TenantContextHolder;
+import com.dossier.api.service.ent.integrations.OrgDomainEvent;
+import com.dossier.api.service.ent.integrations.OrgDomainEventPublisher;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -157,6 +163,17 @@ public class OrgAuditService {
     public static final String TARGET_GROUP = "GROUP";
     public static final String TARGET_RESUME = "RESUME";
     public static final String TARGET_REPORT = "REPORT";
+    public static final String REPORT_CREATE = "REPORT_CREATE";
+    public static final String REPORT_UPDATE = "REPORT_UPDATE";
+    public static final String REPORT_DELETE = "REPORT_DELETE";
+    public static final String REPORT_RUN = "REPORT_RUN";
+    public static final String INTEGRATION_WEBHOOK_CREATE = "INTEGRATION_WEBHOOK_CREATE";
+    public static final String INTEGRATION_WEBHOOK_UPDATE = "INTEGRATION_WEBHOOK_UPDATE";
+    public static final String INTEGRATION_WEBHOOK_DELETE = "INTEGRATION_WEBHOOK_DELETE";
+    public static final String INTEGRATION_WEBHOOK_ROTATE = "INTEGRATION_WEBHOOK_ROTATE";
+    public static final String INTEGRATION_WEBHOOK_TEST = "INTEGRATION_WEBHOOK_TEST";
+    public static final String INTEGRATION_WEBHOOK_REDELIVER = "INTEGRATION_WEBHOOK_REDELIVER";
+    public static final String TARGET_INTEGRATION = "INTEGRATION";
 
     /** The login recorded for an action no signed-in person did (a webhook, a job). */
     public static final String SYSTEM_ACTOR = "system";
@@ -166,9 +183,15 @@ public class OrgAuditService {
     private static final Logger LOG = LoggerFactory.getLogger(OrgAuditService.class);
 
     private final OrgAuditEventRepository repository;
+    private OrgDomainEventPublisher domainEvents;
 
     public OrgAuditService(OrgAuditEventRepository repository) {
         this.repository = repository;
+    }
+
+    @Autowired(required = false)
+    void setDomainEvents(OrgDomainEventPublisher domainEvents) {
+        this.domainEvents = domainEvents;
     }
 
     /**
@@ -250,7 +273,40 @@ public class OrgAuditService {
         e.setCreatedAt(Instant.now());
         OrgAuditEvent saved = repository.save(e);
         LOG.info("ORG AUDIT org={} host={} actor='{}' action='{}' target='{}:{}' risk={}", orgId, saved.getHostnameId(), actorLogin, action, targetType, targetId, saved.getRisk());
+        publishWebhookEvent(saved);
         return saved;
+    }
+
+    /**
+     * Bridges existing, durable organization actions into the 6.5 webhook catalogue. The payload deliberately contains
+     * identifiers and the action only; audit details are not copied because they may contain sensitive business text.
+     * Member join/left events remain explicit in their lifecycle services because those events include the member-safe
+     * projection assembled there.
+     */
+    private void publishWebhookEvent(OrgAuditEvent saved) {
+        if (domainEvents == null) return;
+        String type = switch (saved.getAction()) {
+            case "LICENSE_CHANGE" -> "license.changed";
+            case "MKT_JOB_ASSIGN", "JOB_ASSIGN", "REQUIREMENT_ASSIGN", "PIPELINE_MATCH_ASSIGN" -> "match.assigned";
+            case "PIPELINE_MATCH_ACCEPT" -> "match.accepted";
+            case "MARKETER_SUBMISSION_CREATE" -> "submission.recorded";
+            case "MARKETER_INTERVIEW_CONFIRM" -> "interview.confirmed";
+            case "OFFER_EXTEND" -> "offer.extended";
+            case "PLACEMENT_START" -> "placement.started";
+            case "PLACEMENT_COMPLETE", "PLACEMENT_TERMINATE" -> "placement.ended";
+            case "MKT_APPROVAL_APPROVE", "MKT_APPROVAL_REJECT", "MKT_APPROVAL_WITHDRAW", "MKT_APPROVAL_EXPIRE" -> "approval.decided";
+            case "MKT_ESCALATION_RAISE" -> "escalation.raised";
+            case "DOMAIN_ACTIVATED" -> "hostname.activated";
+            default -> null;
+        };
+        if (type == null) return;
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("action", saved.getAction());
+        data.put("targetType", saved.getTargetType());
+        if (saved.getTargetId() != null) data.put("targetId", saved.getTargetId());
+        String subjectType = saved.getTargetType() == null ? "organization" : saved.getTargetType().toLowerCase(Locale.ROOT);
+        domainEvents.publish(new OrgDomainEvent(saved.getOrgId(), type, subjectType, saved.getTargetId(), data));
     }
 
     private static Long contextHostnameId(Long orgId) {
