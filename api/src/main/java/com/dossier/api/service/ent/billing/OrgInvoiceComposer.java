@@ -143,7 +143,6 @@ public class OrgInvoiceComposer {
         inv.setSource("STRIPE");
         inv.setStripeInvoiceId(sent.id());
         inv.setHostedUrl(sent.hostedUrl() == null || sent.hostedUrl().length() > 500 ? null : sent.hostedUrl());
-        inv.setInvoicePdfUrl(sent.pdfUrl() == null || sent.pdfUrl().length() > 500 ? null : sent.pdfUrl());
         inv = invoices.saveAndFlush(inv);
         int order = 0;
         for (Line l : lines) mirror(inv, l, order++);

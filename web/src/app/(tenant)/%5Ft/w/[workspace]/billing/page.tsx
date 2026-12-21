@@ -23,5 +23,5 @@ export default async function WorkspaceBillingRoute({ params }: { params: Promis
   }
   if (!can(me, "billing.view")) return <NotYourRole />;
   if (!me.org.id) return <ErrorState what="your organization" description="Please refresh in a moment." />;
-  return <BillingPage orgId={me.org.id} canManage={can(me, "billing.manage")} />;
+  return <BillingPage orgId={me.org.id} />;
 }

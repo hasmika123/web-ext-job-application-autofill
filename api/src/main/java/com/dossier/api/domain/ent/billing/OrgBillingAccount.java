@@ -26,9 +26,6 @@ public class OrgBillingAccount implements Serializable {
     @Column(name = "billing_email", length = 254)
     private String billingEmail;
 
-    @Column(name = "billing_contacts_json", length = 4000)
-    private String billingContactsJson;
-
     @Column(name = "collection_method", length = 24, nullable = false)
     private String collectionMethod = "SEND_INVOICE";
 
@@ -100,8 +97,6 @@ public class OrgBillingAccount implements Serializable {
     public void setCurrency(String currency) { this.currency = currency; }
     public String getBillingEmail() { return billingEmail; }
     public void setBillingEmail(String billingEmail) { this.billingEmail = billingEmail; }
-    public String getBillingContactsJson() { return billingContactsJson; }
-    public void setBillingContactsJson(String billingContactsJson) { this.billingContactsJson = billingContactsJson; }
     public String getCollectionMethod() { return collectionMethod; }
     public void setCollectionMethod(String collectionMethod) { this.collectionMethod = collectionMethod; }
     public String getStatus() { return status; }

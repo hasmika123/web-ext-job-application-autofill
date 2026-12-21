@@ -71,9 +71,6 @@ public class OrgInvoice implements Serializable {
     @Column(name = "hosted_url", length = 500)
     private String hostedUrl;
 
-    @Column(name = "invoice_pdf_url", length = 500)
-    private String invoicePdfUrl;
-
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Long getOrgId() { return orgId; }
@@ -112,6 +109,4 @@ public class OrgInvoice implements Serializable {
     public void setStripeInvoiceId(String stripeInvoiceId) { this.stripeInvoiceId = stripeInvoiceId; }
     public String getHostedUrl() { return hostedUrl; }
     public void setHostedUrl(String hostedUrl) { this.hostedUrl = hostedUrl; }
-    public String getInvoicePdfUrl() { return invoicePdfUrl; }
-    public void setInvoicePdfUrl(String invoicePdfUrl) { this.invoicePdfUrl = invoicePdfUrl; }
 }

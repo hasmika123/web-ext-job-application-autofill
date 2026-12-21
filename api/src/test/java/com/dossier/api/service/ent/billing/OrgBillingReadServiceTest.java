@@ -145,10 +145,6 @@ class OrgBillingReadServiceTest {
 
     @Test
     void theAccountShowsOnlyBrandAndLastFourOfTheCard() {
-        OrgBillingAccount acct = new OrgBillingAccount();
-        acct.setBillingEmail("legacy@acme.test");
-        acct.setBillingContactsJson("[\"finance@acme.test\",\"ops@acme.test\"]");
-        when(accounts.findFirstByOrgId(ORG)).thenReturn(Optional.of(acct));
         OrgPaymentMethod pm = new OrgPaymentMethod();
         pm.setKind("CARD");
         pm.setBrand("visa");
@@ -158,9 +154,8 @@ class OrgBillingReadServiceTest {
         when(methods.findFirstByOrgIdAndDefaultMethodTrueAndStatus(ORG, "ACTIVE")).thenReturn(Optional.of(pm));
         OrgBillingReadService.Billing b = service.billing(me);
         assertThat(b.paymentMethod()).isEqualTo(new OrgBillingReadService.PaymentMethod("CARD", "visa", "4242", 4, 2029));
-        assertThat(b.contacts()).containsExactly("finance@acme.test", "ops@acme.test");
-        assertThat(b.account().billingEmail()).isEqualTo("legacy@acme.test");
-        assertThat(b.status()).isEqualTo("ACTIVE");
+        assertThat(b.account()).isNull();
+        assertThat(b.status()).isEqualTo("SETUP");
     }
 
     @Test
@@ -168,13 +163,11 @@ class OrgBillingReadServiceTest {
         OrgInvoice open = invoice(1L, "OPEN", LocalDate.of(2026, 11, 1));
         OrgInvoice paid = invoice(2L, "PAID", LocalDate.of(2026, 10, 1));
         paid.setSource("STRIPE");
-        paid.setInvoicePdfUrl("https://stripe.test/invoices/2.pdf");
         when(invoices.findByOrgIdOrderByIssueDateDescIdDesc(eq(ORG), any())).thenReturn(new PageImpl<>(List.of(open, paid)));
         OrgBillingReadService.InvoicePage page = service.invoices(me, "weird", -3);
         assertThat(page.page()).isZero();
         assertThat(page.rows()).extracting(OrgBillingReadService.InvoiceRow::estimate).containsExactly(true, false);
         assertThat(page.rows()).extracting(OrgBillingReadService.InvoiceRow::overdue).containsExactly(true, false);
-        assertThat(page.rows()).extracting(OrgBillingReadService.InvoiceRow::invoicePdfUrl).containsExactly(null, "https://stripe.test/invoices/2.pdf");
     }
 
     @Test

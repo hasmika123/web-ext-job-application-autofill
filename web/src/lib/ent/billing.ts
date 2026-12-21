@@ -94,7 +94,6 @@ export interface Billing {
   account: Account | null;
   paymentMethod: PaymentMethod | null;
   contract: ContractSummary | null;
-  contacts: string[];
   taxNote: string;
 }
 
@@ -114,8 +113,6 @@ export interface InvoiceRow {
   overdue: boolean;
   /** Step 3a: Stripe's page to pay this open invoice; null otherwise. */
   payUrl?: string | null;
-  /** Stripe-hosted invoice PDF; null when the provider has not supplied one. */
-  invoicePdfUrl?: string | null;
 }
 
 export interface InvoicePage {
@@ -282,15 +279,10 @@ export function lastMonths(now: Date, n: number): string[] {
 
 // ------------------------------------------------------------------------------------------------ client
 
-async function call<T>(url: string, method: "GET" | "POST" | "PUT" = "GET", payload?: unknown): Promise<Result<T>> {
+async function call<T>(url: string, method: "GET" | "POST" = "GET"): Promise<Result<T>> {
   let res: Response;
   try {
-    res = await fetch(url, {
-      method,
-      cache: "no-store",
-      headers: { accept: "application/json", ...(payload === undefined ? {} : { "content-type": "application/json" }) },
-      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
-    });
+    res = await fetch(url, { method, cache: "no-store", headers: { accept: "application/json" } });
   } catch {
     return { ok: false, status: 0, message: "We couldn't reach the server. Check your connection." };
   }
@@ -315,8 +307,6 @@ export const billingApi = {
   history: (orgId: number | string, months: number) => call<History>(`${org(orgId)}/usage/history?months=${months}`),
   /** Step 2: a Stripe billing portal session for the organization's own customer; the page goes there. */
   portal: (orgId: number | string) => call<{ url: string }>(`${org(orgId)}/billing/portal`, "POST"),
-  /** X6.4: billing contacts are configuration, so this is the only write on the page besides opening the portal. */
-  updateContacts: (orgId: number | string, emails: string[]) => call<{ contacts: string[] }>(`${org(orgId)}/billing/contacts`, "PUT", { emails }),
 };
 
 /** The setup fee in words: "Waived", "On your first invoice: $500.00", "On your first invoice (price to be confirmed)", "Paid". */

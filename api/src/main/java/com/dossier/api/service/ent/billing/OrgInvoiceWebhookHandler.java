@@ -77,7 +77,6 @@ public class OrgInvoiceWebhookHandler implements OrgBillingWebhookHandler {
         Instant at = event.created() == null ? Instant.now() : event.created();
         if (info.number() != null && !info.number().isBlank()) inv.setInvoiceNumber(info.number().length() > 20 ? info.number().substring(0, 20) : info.number());
         if (info.hostedUrl() != null && info.hostedUrl().length() <= 500) inv.setHostedUrl(info.hostedUrl());
-        if (info.pdfUrl() != null && info.pdfUrl().length() <= 500) inv.setInvoicePdfUrl(info.pdfUrl());
         switch (event.type()) {
             case "invoice.paid" -> paid(account, inv, info, at);
             case "invoice.payment_failed", "invoice.overdue" -> late(account, inv, event.type(), at);

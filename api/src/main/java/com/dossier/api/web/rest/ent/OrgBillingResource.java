@@ -1,8 +1,6 @@
 package com.dossier.api.web.rest.ent;
 
 import com.dossier.api.service.DemoGuard;
-import com.dossier.api.service.ent.billing.ContractSummaryPdf;
-import com.dossier.api.service.ent.billing.OrgBillingContactsService;
 import com.dossier.api.service.ent.billing.OrgBillingPortalService;
 import com.dossier.api.service.ent.billing.OrgBillingReadService;
 import com.dossier.api.service.ent.billing.OrgUsageReadService;
@@ -10,15 +8,9 @@ import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.web.rest.org.OrgPermissionRequired;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,23 +29,12 @@ public class OrgBillingResource {
     private final OrgBillingReadService billing;
     private final OrgUsageReadService usage;
     private final OrgBillingPortalService portal;
-    private final OrgBillingContactsService contacts;
-    private final ContractSummaryPdf contractPdf;
     private final DemoGuard demoGuard;
 
-    public OrgBillingResource(
-        OrgBillingReadService billing,
-        OrgUsageReadService usage,
-        OrgBillingPortalService portal,
-        OrgBillingContactsService contacts,
-        ContractSummaryPdf contractPdf,
-        DemoGuard demoGuard
-    ) {
+    public OrgBillingResource(OrgBillingReadService billing, OrgUsageReadService usage, OrgBillingPortalService portal, DemoGuard demoGuard) {
         this.billing = billing;
         this.usage = usage;
         this.portal = portal;
-        this.contacts = contacts;
-        this.contractPdf = contractPdf;
         this.demoGuard = demoGuard;
     }
 
@@ -109,27 +90,5 @@ public class OrgBillingResource {
     public OrgBillingPortalService.Portal portal(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me) {
         demoGuard.assertNotDemo();
         return portal.open(me);
-    }
-
-    @Operation(summary = "Update billing contacts", description = "billing.manage. Replaces the organization's billing email list. This is configuration only; it never creates or changes an invoice.")
-    @PutMapping("/billing/contacts")
-    @OrgPermissionRequired
-    public OrgBillingContactsService.Result contacts(
-        @RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me,
-        @RequestBody(required = false) OrgBillingContactsService.Request body
-    ) {
-        demoGuard.assertNotDemo();
-        return contacts.update(me, body);
-    }
-
-    @Operation(summary = "Download contract summary", description = "billing.view. Generates a PDF from the organization's current contract rows; no uploaded document is used.")
-    @GetMapping(value = "/billing/contract/summary.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
-    @OrgPermissionRequired
-    public ResponseEntity<byte[]> contractSummary(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me) {
-        byte[] pdf = contractPdf.generate(me);
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_PDF);
-        headers.setContentDisposition(ContentDisposition.attachment().filename("contract-summary.pdf").build());
-        return ResponseEntity.ok().headers(headers).body(pdf);
     }
 }

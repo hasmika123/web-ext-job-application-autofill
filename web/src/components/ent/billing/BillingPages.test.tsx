@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { ToastProvider } from "@kiwiply/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SubscriptionOverviewPage from "./SubscriptionOverviewPage";
 import BillingPage from "./BillingPage";
@@ -29,11 +28,10 @@ const billing = {
   account: { status: "ACTIVE", currency: "USD", collectionMethod: "SEND_INVOICE", billingCycle: "MONTH", periodStart: "2026-11-01", periodEnd: "2026-11-30", nextInvoiceOn: "2026-12-01", paidThroughOn: "2026-11-30", source: "LOCAL", billingEmail: "ap@acme.test", setupFeeStatus: "WAIVED", setupFeeAmountMinor: null },
   paymentMethod: { kind: "CARD", brand: "visa", last4: "4242", expMonth: 4, expYear: 2029 },
   contract: { name: "Acme 2026", reference: "AC-26", status: "ACTIVE", startsAt: "2026-01-01T00:00:00Z", endsAt: null, billingInterval: "MONTH" },
-  contacts: ["ap@acme.test"],
   taxNote: "Taxes aren't calculated yet.",
 };
 const invoices = {
-  rows: [{ id: 41, number: "ACME-0041", kind: "RECURRING", periodStart: "2026-10-01", periodEnd: "2026-10-31", issueDate: "2026-11-01", dueDate: "2026-11-05", status: "OPEN", amountMinor: 127449, amountPaidMinor: 0, currency: "USD", estimate: true, overdue: true, payUrl: "https://invoice.stripe.test/pay/41", invoicePdfUrl: "https://invoice.stripe.test/pdf/41" }],
+  rows: [{ id: 41, number: "ACME-0041", kind: "RECURRING", periodStart: "2026-10-01", periodEnd: "2026-10-31", issueDate: "2026-11-01", dueDate: "2026-11-05", status: "OPEN", amountMinor: 127449, amountPaidMinor: 0, currency: "USD", estimate: true, overdue: true, payUrl: "https://invoice.stripe.test/pay/41" }],
   page: 0,
   size: 25,
   total: 1,
@@ -68,7 +66,6 @@ beforeEach(() => {
       let json: unknown = {};
       if (url.endsWith("/billing/overview")) json = overview;
       else if (url.endsWith("/billing/portal")) json = { url: "https://billing.stripe.test/p/session" };
-      else if (url.endsWith("/billing/contacts")) json = { contacts: ["finance@acme.test"] };
       else if (url.endsWith("/billing")) json = account;
       else if (url.includes("/billing/invoices/41")) json = invoice;
       else if (url.includes("/billing/invoices")) json = invoices;
@@ -156,7 +153,6 @@ describe("Billing & Invoices", () => {
     const pay = document.querySelector<HTMLAnchorElement>("[data-invoice-pay='41']")!;
     expect(pay.href).toBe("https://invoice.stripe.test/pay/41");
     expect(pay.target).toBe("_blank");
-    expect(document.querySelector<HTMLAnchorElement>("[data-invoice-pdf='41']")?.href).toBe("https://invoice.stripe.test/pdf/41");
     fireEvent.click(document.querySelector("[data-invoice-open='41']")!);
     await settle();
     expect(document.querySelector("[data-invoice-lines]")?.textContent).toMatch(/Base licence · 3 × \$14\.99\$44\.97/);
@@ -168,31 +164,6 @@ describe("Billing & Invoices", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Contract" }));
     expect(screen.getByText("Acme 2026")).toBeTruthy();
     expect(screen.getByText("No end date")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Download summary" }).getAttribute("href")).toBe("/api/orgs/2/billing/contract/summary.pdf");
-  });
-
-  it("autosaves billing contacts through the contacts endpoint", async () => {
-    render(
-      <ToastProvider>
-        <BillingPage orgId={2} />
-      </ToastProvider>,
-    );
-    await settle();
-    fireEvent.click(screen.getByRole("tab", { name: "Contacts" }));
-    const input = screen.getByLabelText("Billing email addresses");
-    fireEvent.change(input, { target: { value: "finance@acme.test" } });
-    fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
-    await settle();
-    expect(urls).toContain("/api/orgs/2/billing/contacts");
-    expect(document.querySelector("[data-billing-contacts-status]")?.textContent).toContain("Saved");
-  });
-
-  it("shows the setup-fee card while the fee is unpaid", async () => {
-    account = { ...billing, account: { ...billing.account, setupFeeStatus: "OWED", setupFeeAmountMinor: 49900 } };
-    render(<BillingPage orgId={2} />);
-    await settle();
-    expect(document.querySelector("[data-billing-setup-fee]")?.textContent).toMatch(/Finish setting up billing/);
-    expect(document.querySelector("[data-billing-setup-fee-status]")?.textContent).toMatch(/ap@acme.test/);
   });
 });
 
