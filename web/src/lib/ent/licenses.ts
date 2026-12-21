@@ -20,6 +20,8 @@ export interface LicenseRow {
   suspendReason: string | null;
   /** Add-ons taken away at the end of the billing period: they still work until then. */
   endingFeatures?: string[];
+  /** Server-owned quantities for stackable add-ons. Missing legacy rows mean quantity one. */
+  quantities?: Record<string, number>;
 }
 
 export interface LicenseChange {
@@ -47,12 +49,21 @@ export interface LicenseDetail {
 export type QuoteOp = "CREATE" | "ADD_FEATURE" | "REMOVE_FEATURE" | "KEEP_FEATURE";
 
 export interface QuoteLine {
-  op: QuoteOp;
+  op: QuoteOp | "UPDATE_FEATURE";
   featureKey: string | null;
   name: string;
   monthlyMinor: number | null;
   dueNowMinor: number | null;
   effectiveAt: string;
+  quantity?: number;
+}
+
+export interface DependencyConfirmation {
+  featureKey: string;
+  requires: string;
+  kind: string;
+  priceMinor: number | null;
+  name: string;
 }
 
 export interface QuoteTotals {
@@ -74,6 +85,22 @@ export interface LicenseQuote {
   totals: QuoteTotals;
   billingConnected: boolean;
   expiresAt: string;
+  requiresConfirmation?: DependencyConfirmation[];
+  autoAdded?: string[];
+}
+
+export interface CatalogLimit {
+  key: string;
+  value: number;
+  period: string;
+}
+
+export interface DependencyHint {
+  requiresFeatureKey: string;
+  name: string;
+  kind: "TECHNICAL" | "COMMERCIAL" | "INTEGRATION" | "CONSENT" | string;
+  note: string | null;
+  priceMinor: number | null;
 }
 
 export interface AddOn {
@@ -82,12 +109,27 @@ export interface AddOn {
   description: string | null;
   priceMinor: number | null;
   usesAi: boolean;
+  allowance?: number | null;
+  allowancePeriod?: string | null;
+  usageUnit?: string | null;
+  stackable?: boolean;
+  maxQuantity?: number | null;
+  limits?: CatalogLimit[];
+  dependencies?: DependencyHint[];
+}
+
+export interface LicensePreset {
+  key: string;
+  name: string;
+  description: string | null;
+  features: string[];
 }
 
 export interface LicenseCatalog {
   currency: string;
   basePriceMinor: number | null;
   addOns: AddOn[];
+  presets?: LicensePreset[];
   billingConnected: boolean;
 }
 
@@ -153,6 +195,8 @@ export function lineText(l: QuoteLine, now: Date = new Date()): string {
       return "Give the base licence";
     case "ADD_FEATURE":
       return `Add ${l.name}`;
+    case "UPDATE_FEATURE":
+      return `${l.name} quantity changes${l.quantity && l.quantity > 1 ? ` to ${l.quantity}` : ""}`;
     case "KEEP_FEATURE":
       return `Keep ${l.name}`;
     case "REMOVE_FEATURE":
@@ -191,6 +235,12 @@ export function errorText(r: { status: number; code?: string; message: string })
       return "Nothing changes. Turn an add-on on or off first.";
     case "NOT_PENDING":
       return "This removal is no longer waiting. Reload to see the latest.";
+    case "DEPENDENCY_UNCONFIRMED":
+      return "This feature needs another paid feature to be confirmed first.";
+    case "DEPENDENCY_REQUIRED":
+      return "This feature needs another feature before it can be added.";
+    case "STRIPE_ITEM_LIMIT":
+      return "A current price is no longer available. Refresh prices and review the change again.";
     default:
       break;
   }
@@ -232,7 +282,19 @@ export const licensesApi = {
   suspend: (orgId: number | string, consultantId: number, reason: string) => call<LicenseDetail>(`${base(orgId)}/${consultantId}/suspend`, post({ reason })),
   reactivate: (orgId: number | string, consultantId: number) => call<LicenseDetail>(`${base(orgId)}/${consultantId}/reactivate`, post()),
   end: (orgId: number | string, consultantId: number, reason: string) => call<LicenseDetail>(`${base(orgId)}/${consultantId}/end`, post({ reason })),
-  quote: (orgId: number | string, consultantId: number, features: string[]) => call<LicenseQuote>(`${base(orgId)}/quotes`, post({ consultantId, features })),
+  quote: (
+    orgId: number | string,
+    consultantId: number,
+    features: string[],
+    quantities?: Record<string, number>,
+    confirmedCommercialDeps?: string[],
+    signal?: AbortSignal,
+  ) => {
+    const body: { consultantId: number; features: string[]; quantities?: Record<string, number>; confirmedCommercialDeps?: string[] } = { consultantId, features };
+    if (quantities && Object.keys(quantities).length > 0) body.quantities = quantities;
+    if (confirmedCommercialDeps && confirmedCommercialDeps.length > 0) body.confirmedCommercialDeps = confirmedCommercialDeps;
+    return call<LicenseQuote>(`${base(orgId)}/quotes`, { ...post(body), signal });
+  },
   confirm: (orgId: number | string, quoteId: number, key: string) =>
     call<LicenseDetail>(`${base(orgId)}/quotes/${quoteId}/confirm`, { method: "POST", headers: { "Idempotency-Key": key } }),
   keep: (orgId: number | string, changeId: number) => call<LicenseDetail>(`${base(orgId)}/changes/${changeId}`, { method: "DELETE" }),
