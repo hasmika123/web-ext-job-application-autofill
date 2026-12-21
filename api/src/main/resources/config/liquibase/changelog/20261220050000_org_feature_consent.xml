@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- X7.6 per-feature act-for consent. Consent kinds are intentionally not
+         foreign-keyed to purchasable feature_definition rows (09 row 10). -->
+    <changeSet id="20261220050000-1" author="dossier">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="org_feature_consent"/></not>
+        </preConditions>
+        <createTable tableName="org_feature_consent">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="org_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="member_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="feature_key" type="varchar(60)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="granted_to_member_id" type="bigint"/>
+            <column name="consent_version" type="varchar(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="granted_at" type="${datetimeType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revoked_at" type="${datetimeType}"/>
+        </createTable>
+        <addUniqueConstraint tableName="org_feature_consent" columnNames="org_id, member_id, feature_key, granted_to_member_id" constraintName="uk_org_feature_consent_scope"/>
+        <createIndex tableName="org_feature_consent" indexName="ix_org_feature_consent_member">
+            <column name="org_id"/>
+            <column name="member_id"/>
+            <column name="feature_key"/>
+            <column name="revoked_at"/>
+        </createIndex>
+        <createIndex tableName="org_feature_consent" indexName="ix_org_feature_consent_grantee">
+            <column name="org_id"/>
+            <column name="granted_to_member_id"/>
+            <column name="revoked_at"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="org_feature_consent" baseColumnNames="org_id"
+            constraintName="fk_org_feature_consent_org" referencedTableName="organization" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="org_feature_consent" baseColumnNames="org_id, member_id"
+            constraintName="fk_org_feature_consent_member" referencedTableName="org_member" referencedColumnNames="org_id, id"/>
+        <addForeignKeyConstraint baseTableName="org_feature_consent" baseColumnNames="org_id, granted_to_member_id"
+            constraintName="fk_org_feature_consent_grantee" referencedTableName="org_member" referencedColumnNames="org_id, id"/>
+        <rollback>
+            <dropTable tableName="org_feature_consent"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

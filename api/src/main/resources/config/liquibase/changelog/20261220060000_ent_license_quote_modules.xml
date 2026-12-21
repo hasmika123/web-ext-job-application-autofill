@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- X5.11 reuses license_quote for org-module quotes; existing consultant quotes keep their shape. -->
+    <changeSet id="ent-license-quote-3-module-kind" author="ent">
+        <preConditions onFail="MARK_RAN"><not><columnExists tableName="license_quote" columnName="quote_kind"/></not></preConditions>
+        <addColumn tableName="license_quote">
+            <column name="quote_kind" type="varchar(16)" defaultValue="CONSULTANT"><constraints nullable="false"/></column>
+            <column name="module_key" type="varchar(60)"/>
+            <column name="module_quantity" type="int"/>
+        </addColumn>
+        <dropNotNullConstraint tableName="license_quote" columnName="consultant_id" columnDataType="bigint"/>
+        <createIndex tableName="license_quote" indexName="ix_license_quote_module"><column name="org_id"/><column name="quote_kind"/><column name="module_key"/></createIndex>
+        <rollback>
+            <dropIndex tableName="license_quote" indexName="ix_license_quote_module"/>
+            <addNotNullConstraint tableName="license_quote" columnName="consultant_id" columnDataType="bigint"/>
+            <dropColumn tableName="license_quote" columnName="quote_kind"/>
+            <dropColumn tableName="license_quote" columnName="module_key"/>
+            <dropColumn tableName="license_quote" columnName="module_quantity"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

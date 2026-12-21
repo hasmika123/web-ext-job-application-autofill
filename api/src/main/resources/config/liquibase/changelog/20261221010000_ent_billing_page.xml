@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- X6.4 page data: billing contacts are configuration, invoice_pdf_url is the Stripe-hosted PDF mirror. -->
+    <changeSet id="ent-billing-page-1-contacts" author="ent">
+        <preConditions onFail="MARK_RAN"><not><columnExists tableName="org_billing_account" columnName="billing_contacts_json"/></not></preConditions>
+        <addColumn tableName="org_billing_account">
+            <column name="billing_contacts_json" type="varchar(4000)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="ent-billing-page-2-invoice-pdf" author="ent">
+        <preConditions onFail="MARK_RAN"><not><columnExists tableName="org_invoice" columnName="invoice_pdf_url"/></not></preConditions>
+        <addColumn tableName="org_invoice">
+            <column name="invoice_pdf_url" type="varchar(500)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

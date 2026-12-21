@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.23.xsd">
+
+    <!-- X7.6: enforce one live grant, retain request cooldowns, and keep an append-only consent proof. -->
+    <changeSet id="20261220070000-1" author="dossier">
+        <preConditions onFail="HALT">
+            <tableExists tableName="org_feature_consent"/>
+        </preConditions>
+        <addColumn tableName="org_feature_consent">
+            <column name="live_key" type="varchar(191)"/>
+        </addColumn>
+        <dropUniqueConstraint tableName="org_feature_consent" constraintName="uk_org_feature_consent_scope"/>
+        <addUniqueConstraint tableName="org_feature_consent" columnNames="live_key" constraintName="uk_org_feature_consent_live_key"/>
+    </changeSet>
+
+    <changeSet id="20261220070000-2" author="dossier">
+        <createTable tableName="consent_request">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="org_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="member_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="feature_key" type="varchar(60)"><constraints nullable="false"/></column>
+            <column name="requested_by_member_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="created_at" type="${datetimeType}"><constraints nullable="false"/></column>
+        </createTable>
+        <createIndex tableName="consent_request" indexName="ix_consent_request_cooldown">
+            <column name="org_id"/><column name="member_id"/><column name="feature_key"/><column name="created_at"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="consent_request" baseColumnNames="org_id"
+            constraintName="fk_consent_request_org" referencedTableName="organization" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="consent_request" baseColumnNames="org_id, member_id"
+            constraintName="fk_consent_request_member" referencedTableName="org_member" referencedColumnNames="org_id, id"/>
+        <addForeignKeyConstraint baseTableName="consent_request" baseColumnNames="org_id, requested_by_member_id"
+            constraintName="fk_consent_request_requester" referencedTableName="org_member" referencedColumnNames="org_id, id"/>
+    </changeSet>
+
+    <changeSet id="20261220070000-3" author="dossier">
+        <createTable tableName="consent_event">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="org_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="member_login" type="varchar(50)"><constraints nullable="false"/></column>
+            <column name="actor_login" type="varchar(50)"/>
+            <column name="feature_key" type="varchar(60)"><constraints nullable="false"/></column>
+            <column name="granted_to_member_id" type="bigint"/>
+            <column name="action" type="varchar(16)"><constraints nullable="false"/></column>
+            <column name="consent_version" type="varchar(20)"/>
+            <column name="created_at" type="${datetimeType}"><constraints nullable="false"/></column>
+        </createTable>
+        <createIndex tableName="consent_event" indexName="ix_consent_event_member">
+            <column name="org_id"/><column name="member_login"/><column name="created_at"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="consent_event" baseColumnNames="org_id"
+            constraintName="fk_consent_event_org" referencedTableName="organization" referencedColumnNames="id"/>
+        <rollback>
+            <dropTable tableName="consent_event"/>
+            <dropTable tableName="consent_request"/>
+            <dropUniqueConstraint tableName="org_feature_consent" constraintName="uk_org_feature_consent_live_key"/>
+            <addUniqueConstraint tableName="org_feature_consent" columnNames="org_id, member_id, feature_key, granted_to_member_id" constraintName="uk_org_feature_consent_scope"/>
+            <dropColumn tableName="org_feature_consent" columnName="live_key"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

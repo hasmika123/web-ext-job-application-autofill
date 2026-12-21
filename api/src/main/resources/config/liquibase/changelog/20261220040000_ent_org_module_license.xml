@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.23.xsd">
+
+    <!-- X5.11: organization-level module entitlements are separate from consultant licenses. -->
+    <changeSet id="20261220040000-1" author="dossier" runInTransaction="false">
+        <preConditions onFail="MARK_RAN"><not><tableExists tableName="org_module_license"/></not></preConditions>
+        <createTable tableName="org_module_license">
+            <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="org_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="module_key" type="varchar(60)"><constraints nullable="false"/></column>
+            <column name="product_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="price_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="quantity_basis" type="varchar(12)"><constraints nullable="false"/></column>
+            <column name="role_key" type="varchar(40)"/>
+            <column name="quantity" type="int" defaultValueNumeric="1"><constraints nullable="false"/></column>
+            <column name="status" type="varchar(24)"><constraints nullable="false"/></column>
+            <column name="starts_at" type="${datetimeType}"><constraints nullable="false"/></column>
+            <column name="ends_at" type="${datetimeType}"/>
+            <column name="created_by_member_id" type="bigint"/>
+            <column name="change_id" type="bigint"/>
+            <column name="created_at" type="${datetimeType}"><constraints nullable="false"/></column>
+            <column name="updated_at" type="${datetimeType}"><constraints nullable="false"/></column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="org_module_license" baseColumnNames="org_id" constraintName="fk_org_module_license_org" referencedTableName="organization" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="org_module_license" baseColumnNames="module_key" constraintName="fk_org_module_license_module" referencedTableName="feature_definition" referencedColumnNames="feature_key"/>
+        <addForeignKeyConstraint baseTableName="org_module_license" baseColumnNames="product_id" constraintName="fk_org_module_license_product" referencedTableName="product" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="org_module_license" baseColumnNames="price_id" constraintName="fk_org_module_license_price" referencedTableName="product_price" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="org_module_license" baseColumnNames="org_id, created_by_member_id" constraintName="fk_org_module_license_creator" referencedTableName="org_member" referencedColumnNames="org_id, id"/>
+        <createIndex tableName="org_module_license" indexName="ix_org_module_license_lookup"><column name="org_id"/><column name="module_key"/><column name="status"/><column name="starts_at"/><column name="ends_at"/></createIndex>
+        <rollback><dropTable tableName="org_module_license"/></rollback>
+    </changeSet>
+</databaseChangeLog>

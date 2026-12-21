@@ -170,5 +170,10 @@
     <include file="config/liquibase/changelog/20261220010000_mkt_submission_live_pair.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261220020000_job_data_quality.xml" relativeToChangelogFile="false"/>
     <include file="config/liquibase/changelog/20261220030000_ent_marketer_visibility.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261220040000_ent_org_module_license.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261220050000_org_feature_consent.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261220060000_ent_license_quote_modules.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261220070000_ent_consent_workflow.xml" relativeToChangelogFile="false"/>
+    <include file="config/liquibase/changelog/20261221010000_ent_billing_page.xml" relativeToChangelogFile="false"/>
     <!-- jhipster-needle-liquibase-add-incremental-changelog - JHipster will add incremental liquibase changelogs here -->
 </databaseChangeLog>
