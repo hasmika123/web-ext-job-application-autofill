@@ -15,6 +15,9 @@ public record EntitlementDecision(
     Long reservationId,
     EntitlementSet.AiBudgetWindow aiWindow
 ) {
+    /** Request attribute populated by the org interceptor for feature handlers. */
+    public static final String ATTRIBUTE = "com.dossier.api.entitlement.decision";
+
     public EntitlementDecision {
         details = details == null ? Map.of() : Map.copyOf(new LinkedHashMap<>(details));
     }

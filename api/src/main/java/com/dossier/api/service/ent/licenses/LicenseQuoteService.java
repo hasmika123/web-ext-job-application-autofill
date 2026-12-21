@@ -9,6 +9,7 @@ import com.dossier.api.repository.ent.billing.LicenseQuoteRepository;
 import com.dossier.api.service.ent.consultants.ConsultantAccess;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.service.org.OrgNotFoundException;
+import com.dossier.api.service.pricing.DependencyRules;
 import com.dossier.api.service.pricing.PricingEngine;
 import com.dossier.api.service.settings.EnterpriseSettingKeys;
 import com.dossier.api.service.settings.SettingsService;
@@ -25,6 +26,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -56,8 +58,14 @@ public class LicenseQuoteService {
 
     public static final int MAX_FEATURES = 50;
 
-    /** One line of a quote. {@code op}: CREATE (the base licence), ADD_FEATURE, REMOVE_FEATURE or KEEP_FEATURE (cancel a pending removal). */
-    public record Line(String op, String featureKey, String name, Long monthlyMinor, Long dueNowMinor, Instant effectiveAt) {}
+    /** One line of a quote. {@code op}: CREATE (the base licence), ADD_FEATURE, UPDATE_FEATURE, REMOVE_FEATURE or KEEP_FEATURE. */
+    public record Line(String op, String featureKey, String name, Long monthlyMinor, Long dueNowMinor, Instant effectiveAt, Integer quantity) {
+        public Line(String op, String featureKey, String name, Long monthlyMinor, Long dueNowMinor, Instant effectiveAt) {
+            this(op, featureKey, name, monthlyMinor, dueNowMinor, effectiveAt, 1);
+        }
+    }
+
+    public record DependencyConfirmation(String featureKey, String requires, String kind, Long priceMinor, String name) {}
 
     /**
      * The quote's money: the monthly recurring before and after, their difference, and what the rest of this billing period costs now (null without a
@@ -74,19 +82,54 @@ public class LicenseQuoteService {
         List<Line> lines,
         Totals totals,
         boolean billingConnected,
-        Instant expiresAt
+        Instant expiresAt,
+        List<DependencyConfirmation> requiresConfirmation,
+        List<String> autoAdded
     ) {}
 
     /** The request a quote prices: the consultant and the exact add-ons their licence should carry afterwards. */
-    public record Request(Long consultantId, List<String> features) {
+    public record Request(Long consultantId, List<String> features, Map<String, Integer> quantities, List<String> confirmedCommercialDeps) {
+        public Request(Long consultantId, List<String> features) {
+            this(consultantId, features, Map.of(), List.of());
+        }
+
         Set<String> keys() {
             return features == null ? Set.of() : new LinkedHashSet<>(features);
         }
+
+        Map<String, Integer> requestedQuantities() {
+            return quantities == null ? Map.of() : quantities;
+        }
+
+        Set<String> confirmed() {
+            return confirmedCommercialDeps == null ? Set.of() : new LinkedHashSet<>(confirmedCommercialDeps);
+        }
     }
 
-    private record Plan(boolean hasLicence, ConsultantProfile consultant, String currency, List<Line> lines, Totals totals, String hash) {}
+    private record Selection(Set<String> features, Map<String, Integer> quantities, Set<String> confirmedCommercialDeps) {}
 
-    private record Stored(List<String> features) {}
+    private record DependencyResolution(Set<String> features, Map<String, Integer> quantities, List<DependencyConfirmation> confirmations, List<String> autoAdded) {}
+
+    private record Plan(
+        boolean hasLicence,
+        ConsultantProfile consultant,
+        String currency,
+        List<Line> lines,
+        Totals totals,
+        String hash,
+        List<DependencyConfirmation> requiresConfirmation,
+        List<String> autoAdded,
+        Set<String> features,
+        Map<String, Integer> quantities
+    ) {}
+
+    private record Stored(
+        List<String> features,
+        Map<String, Integer> quantities,
+        List<String> confirmedCommercialDeps,
+        List<DependencyConfirmation> requiresConfirmation,
+        List<String> autoAdded
+    ) {}
 
     private final OrgLicenseService licenses;
     private final LicenseChangeApplier applier;
@@ -94,6 +137,7 @@ public class LicenseQuoteService {
     private final ConsultantAccess access;
     private final SettingsService settings;
     private final ObjectMapper json;
+    private final OrgModuleService modules;
     private Clock clock = Clock.systemUTC();
 
     public LicenseQuoteService(
@@ -102,7 +146,8 @@ public class LicenseQuoteService {
         LicenseQuoteRepository quotes,
         ConsultantAccess access,
         SettingsService settings,
-        ObjectMapper json
+        ObjectMapper json,
+        OrgModuleService modules
     ) {
         this.licenses = licenses;
         this.applier = applier;
@@ -110,6 +155,7 @@ public class LicenseQuoteService {
         this.access = access;
         this.settings = settings;
         this.json = json;
+        this.modules = modules;
     }
 
     /** Tests pin the time (the licence service keeps its own clock). */
@@ -125,15 +171,21 @@ public class LicenseQuoteService {
     public Quote quote(OrgMembership me, Request request) {
         licenses.write(me);
         if (request == null || request.consultantId() == null) throw new OrgNotFoundException();
-        Set<String> target = target(request);
+        Selection selection = target(request);
         Instant now = now();
-        Plan plan = plan(me.orgId(), request.consultantId(), target, now);
+        Plan plan = plan(me.orgId(), request.consultantId(), selection.features(), selection.quantities(), selection.confirmedCommercialDeps(), now);
         if (plan.lines().isEmpty()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NO_CHANGE: Nothing changes. Turn an add-on on or off first.");
         LicenseQuote q = new LicenseQuote();
         q.setOrgId(me.orgId());
         q.setConsultantId(plan.consultant().getId());
         q.setStatus("OPEN");
-        q.setRequestJson(write(new Stored(OrgLicenseService.ordered(target))));
+        q.setRequestJson(write(new Stored(
+            OrgLicenseService.ordered(selection.features()),
+            selection.quantities(),
+            List.copyOf(selection.confirmedCommercialDeps()),
+            plan.requiresConfirmation(),
+            plan.autoAdded()
+        )));
         q.setLinesJson(write(plan.lines()));
         q.setTotalsJson(write(plan.totals()));
         q.setInputsHash(plan.hash());
@@ -150,6 +202,7 @@ public class LicenseQuoteService {
     public Quote get(OrgMembership me, Long quoteId) {
         access.require(me, OrgLicenseService.MANAGE);
         LicenseQuote q = find(me, quoteId);
+        if (OrgModuleService.QUOTE_KIND.equals(q.getQuoteKind())) return modules.getQuote(me, q);
         return dto(q, licenses.consultant(me.orgId(), q.getConsultantId()), now());
     }
 
@@ -157,17 +210,44 @@ public class LicenseQuoteService {
     public OrgLicenseService.Detail confirm(OrgMembership me, Long quoteId) {
         licenses.write(me);
         LicenseQuote q = find(me, quoteId);
+        if (OrgModuleService.QUOTE_KIND.equals(q.getQuoteKind())) throw new IllegalArgumentException("module quotes use confirmModule");
         Instant now = now();
         if ("CONFIRMED".equals(q.getStatus())) throw OrgLicenseService.conflict("QUOTE_USED", "This change was already confirmed. Reload to see the licence.");
         if (!now.isBefore(q.getExpiresAt())) throw new ResponseStatusException(HttpStatus.GONE, "QUOTE_EXPIRED: This price is no longer valid. Review the change again.");
-        Set<String> target = new LinkedHashSet<>(read(q.getRequestJson(), Stored.class).features());
-        Plan plan = plan(me.orgId(), q.getConsultantId(), target, now);
+        Stored stored = read(q.getRequestJson(), Stored.class);
+        Set<String> requested = stored.features() == null ? Set.of() : new LinkedHashSet<>(stored.features());
+        Map<String, Integer> quantities = stored.quantities() == null ? Map.of() : stored.quantities();
+        Set<String> confirmed = stored.confirmedCommercialDeps() == null ? Set.of() : new LinkedHashSet<>(stored.confirmedCommercialDeps());
+        Plan plan = plan(me.orgId(), q.getConsultantId(), requested, quantities, confirmed, now);
+        if (!plan.requiresConfirmation().isEmpty()) {
+            DependencyConfirmation first = plan.requiresConfirmation().get(0);
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "DEPENDENCY_UNCONFIRMED: " + first.featureKey() + " needs " + first.requires() + " confirmed.");
+        }
         if (!plan.hash().equals(q.getInputsHash())) throw OrgLicenseService.conflict("QUOTE_STALE", "The licence or a price changed since this quote. Review the change again.");
-        OrgLicenseService.Detail done = applier.apply(me, q.getConsultantId(), plan.hasLicence(), target, q.getId());
+        OrgLicenseService.Detail done = applier.apply(me, q.getConsultantId(), plan.hasLicence(), plan.features(), plan.quantities(), q.getId());
         q.setStatus("CONFIRMED");
         q.setConfirmedAt(now);
         quotes.save(q);
         return done;
+    }
+
+    /** Confirmation response for an X5.11 organization-module quote. */
+    public OrgModuleService.Confirmation confirmModule(OrgMembership me, Long quoteId) {
+        licenses.write(me);
+        LicenseQuote q = find(me, quoteId);
+        if (!OrgModuleService.QUOTE_KIND.equals(q.getQuoteKind())) throw new IllegalArgumentException("not an organization module quote");
+        Instant now = now();
+        if ("CONFIRMED".equals(q.getStatus())) throw OrgLicenseService.conflict("QUOTE_USED", "This change was already confirmed. Reload to see the module.");
+        if (!now.isBefore(q.getExpiresAt())) throw new ResponseStatusException(HttpStatus.GONE, "QUOTE_EXPIRED: This price is no longer valid. Review the change again.");
+        OrgModuleService.Confirmation done = modules.confirmQuote(me, q);
+        q.setStatus("CONFIRMED");
+        q.setConfirmedAt(now);
+        quotes.save(q);
+        return done;
+    }
+
+    public boolean isModuleQuote(OrgMembership me, Long quoteId) {
+        return modules.isModuleQuote(me, quoteId);
     }
 
     /**
@@ -182,7 +262,8 @@ public class LicenseQuoteService {
         if (expectLicence && !has) throw OrgLicenseService.conflict("NO_LICENSE", "This consultant has no licence.");
         if (!expectLicence && has) throw OrgLicenseService.conflict("ALREADY_LICENSED", "This consultant already has a licence.");
         Instant now = now();
-        Plan plan = plan(me.orgId(), c.getId(), target(new Request(c.getId(), List.copyOf(features))), now);
+        Selection selection = target(new Request(c.getId(), List.copyOf(features)));
+        Plan plan = plan(me.orgId(), c.getId(), selection.features(), selection.quantities(), selection.confirmedCommercialDeps(), now);
         if (plan.lines().isEmpty()) return licenses.get(me, c.getId());
         Quote q = quote(me, new Request(c.getId(), List.copyOf(features)));
         return confirm(me, q.id());
@@ -190,15 +271,28 @@ public class LicenseQuoteService {
 
     // ------------------------------------------------------------------------------------------ pricing
 
-    private Plan plan(Long orgId, Long consultantId, Set<String> target, Instant now) {
+    private Plan plan(
+        Long orgId,
+        Long consultantId,
+        Set<String> requestedFeatures,
+        Map<String, Integer> requestedQuantities,
+        Set<String> confirmedCommercialDeps,
+        Instant now
+    ) {
         ConsultantProfile c = licenses.consultant(orgId, consultantId);
         Map<String, Product> addOns = licenses.addOnProducts();
-        OrgLicenseService.requireKnown(target, addOns);
+        OrgLicenseService.requireKnown(requestedFeatures, addOns);
         OrgLicenseService.Prices prices = licenses.prices(orgId);
+        Map<String, Integer> normalized = licenses.normalizeQuantities(requestedFeatures, requestedQuantities);
+        DependencyResolution dependencyResolution = resolveDependencies(requestedFeatures, normalized, confirmedCommercialDeps, addOns, prices);
+        Set<String> target = dependencyResolution.features();
+        Map<String, Integer> quantities = dependencyResolution.quantities();
         Optional<OrgLicenseService.Period> period = licenses.period(orgId, now);
         Optional<ConsultantLicense> current = licenses.current(orgId, c.getId()).filter(l -> !"ENDED".equals(l.getStatus()));
         StringBuilder h = new StringBuilder().append(orgId).append('|').append(c.getId()).append('|').append(prices.currency()).append('|')
             .append(period.map(p -> p.start() + ".." + p.end()).orElse("no-period")).append('|').append(String.join(",", OrgLicenseService.ordered(target)));
+        for (String key : OrgLicenseService.ordered(target)) h.append('|').append(key).append(':').append(quantities.getOrDefault(key, 1));
+        h.append("|confirmed=").append(String.join(",", confirmedCommercialDeps == null ? Set.of() : confirmedCommercialDeps));
         List<Line> lines = new ArrayList<>();
         boolean known = true;
         long currentMonthly = 0;
@@ -210,16 +304,17 @@ public class LicenseQuoteService {
             known = unit != null;
             proposed += OrgLicenseService.nz(unit);
             dueNow += due(unit, period, now);
-            lines.add(new Line("CREATE", null, "Base licence", unit, period.isPresent() ? due(unit, period, now) : null, now));
+            lines.add(new Line("CREATE", null, "Base licence", unit, period.isPresent() ? due(unit, period, now) : null, now, 1));
             h.append("|new");
             for (String key : OrgLicenseService.ordered(target)) {
                 Product p = addOns.get(key);
                 Long u = prices.of(p.getId());
+                int quantity = quantities.getOrDefault(key, 1);
                 known = known && u != null;
-                proposed += OrgLicenseService.nz(u);
-                dueNow += due(u, period, now);
-                lines.add(new Line("ADD_FEATURE", key, p.getName(), u, period.isPresent() ? due(u, period, now) : null, now));
-                h.append("|+").append(key).append(':').append(u);
+                proposed += OrgLicenseService.nz(u) * quantity;
+                dueNow += due(u, period, now) * quantity;
+                lines.add(new Line("ADD_FEATURE", key, p.getName(), u == null ? null : u * quantity, period.isPresent() && u != null ? due(u, period, now) * quantity : null, now, quantity));
+                h.append("|+").append(key).append(':').append(u).append(':').append(quantity);
             }
         } else {
             ConsultantLicense l = current.get();
@@ -238,20 +333,26 @@ public class LicenseQuoteService {
             known = licencePriced;
             for (String key : OrgLicenseService.ordered(target)) {
                 LicenseFeature f = live.get(key);
+                int wantedQuantity = quantities.getOrDefault(key, 1);
                 if (f == null) {
                     Product p = addOns.get(key);
                     Long u = prices.of(p.getId());
                     known = known && u != null;
-                    proposed += OrgLicenseService.nz(u);
-                    dueNow += due(u, period, now);
-                    lines.add(new Line("ADD_FEATURE", key, p.getName(), u, period.isPresent() ? due(u, period, now) : null, now));
-                    h.append("|+").append(key).append(':').append(u);
+                    proposed += OrgLicenseService.nz(u) * wantedQuantity;
+                    dueNow += due(u, period, now) * wantedQuantity;
+                    lines.add(new Line("ADD_FEATURE", key, p.getName(), u == null ? null : u * wantedQuantity, period.isPresent() && u != null ? due(u, period, now) * wantedQuantity : null, now, wantedQuantity));
+                    h.append("|+").append(key).append(':').append(u).append(':').append(wantedQuantity);
                 } else {
-                    long amount = OrgLicenseService.nz(f.getUnitAmountMinor()) * OrgLicenseService.qty(f);
+                    int existingQuantity = OrgLicenseService.qty(f);
+                    long amount = OrgLicenseService.nz(f.getUnitAmountMinor()) * wantedQuantity;
                     proposed += amount;
                     if (f.getEndsAt() != null) {
-                        lines.add(new Line("KEEP_FEATURE", key, OrgLicenseService.nameOf(key, addOns), amount, period.isPresent() ? 0L : null, now));
-                        h.append("|keep:").append(key);
+                        lines.add(new Line("KEEP_FEATURE", key, OrgLicenseService.nameOf(key, addOns), amount, period.isPresent() ? 0L : null, now, wantedQuantity));
+                        h.append("|keep:").append(key).append(':').append(wantedQuantity);
+                    } else if (existingQuantity != wantedQuantity) {
+                        long delta = OrgLicenseService.nz(f.getUnitAmountMinor()) * (wantedQuantity - existingQuantity);
+                        lines.add(new Line("UPDATE_FEATURE", key, OrgLicenseService.nameOf(key, addOns), delta, period.isPresent() && delta > 0 ? due(f.getUnitAmountMinor(), period, now) * (wantedQuantity - existingQuantity) : null, now, wantedQuantity));
+                        h.append("|update:").append(key).append(':').append(existingQuantity).append("->").append(wantedQuantity);
                     }
                 }
             }
@@ -259,7 +360,7 @@ public class LicenseQuoteService {
                 if (target.contains(f.getFeatureKey()) || f.getEndsAt() != null) continue;
                 long amount = OrgLicenseService.nz(f.getUnitAmountMinor()) * OrgLicenseService.qty(f);
                 Instant when = period.map(OrgLicenseService.Period::end).orElse(now);
-                lines.add(new Line("REMOVE_FEATURE", f.getFeatureKey(), OrgLicenseService.nameOf(f.getFeatureKey(), addOns), amount, period.isPresent() ? 0L : null, when));
+                lines.add(new Line("REMOVE_FEATURE", f.getFeatureKey(), OrgLicenseService.nameOf(f.getFeatureKey(), addOns), amount, period.isPresent() ? 0L : null, when, OrgLicenseService.qty(f)));
                 h.append("|-").append(f.getFeatureKey()).append('@').append(period.isPresent() ? "period-end" : "now");
             }
         }
@@ -267,7 +368,62 @@ public class LicenseQuoteService {
         Totals totals = known
             ? new Totals(currentMonthly, proposed, proposed - currentMonthly, period.isPresent() ? dueNow : null, true, lastDay)
             : new Totals(null, null, null, null, false, lastDay);
-        return new Plan(current.isPresent(), c, prices.currency(), lines, totals, sha256(h.toString()));
+        for (DependencyConfirmation confirmation : dependencyResolution.confirmations()) {
+            h.append("|dependency:").append(confirmation.featureKey()).append(':').append(confirmation.requires()).append(':').append(confirmation.priceMinor());
+        }
+        return new Plan(
+            current.isPresent(),
+            c,
+            prices.currency(),
+            lines,
+            totals,
+            sha256(h.toString()),
+            dependencyResolution.confirmations(),
+            dependencyResolution.autoAdded(),
+            Set.copyOf(target),
+            Map.copyOf(quantities)
+        );
+    }
+
+    private DependencyResolution resolveDependencies(
+        Set<String> requestedFeatures,
+        Map<String, Integer> quantities,
+        Set<String> confirmedCommercialDeps,
+        Map<String, Product> addOns,
+        OrgLicenseService.Prices prices
+    ) {
+        List<DependencyRules.Dependency> graph = new ArrayList<>();
+        for (OrgLicenseCatalog.Dependency dependency : licenses.dependencies()) {
+            if (!"TECHNICAL".equals(dependency.kind()) && !"COMMERCIAL".equals(dependency.kind())) continue;
+            if ("any:consumes_ai".equals(dependency.requiresFeatureKey())) continue;
+            if ("base.consultant".equals(dependency.requiresFeatureKey())) continue; // the base is structural, not an add-on line
+            Product required = addOns.get(dependency.requiresFeatureKey());
+            if (required == null) continue;
+            Long price = prices.of(required.getId());
+            boolean paid = price == null || price > 0;
+            graph.add(
+                new DependencyRules.Dependency(
+                    dependency.featureKey(),
+                    dependency.requiresFeatureKey(),
+                    "COMMERCIAL".equals(dependency.kind()) ? DependencyRules.Kind.COMMERCIAL : DependencyRules.Kind.TECHNICAL,
+                    paid,
+                    price == null ? 0L : price,
+                    required.getName()
+                )
+            );
+        }
+        DependencyRules.Outcome outcome = DependencyRules.resolve(requestedFeatures, graph, false, confirmedCommercialDeps == null ? Set.of() : confirmedCommercialDeps);
+        Map<String, Integer> resolvedQuantities = new LinkedHashMap<>(quantities);
+        for (String key : outcome.autoAdded()) resolvedQuantities.putIfAbsent(key, 1);
+        for (String key : outcome.finalFeatures()) resolvedQuantities.putIfAbsent(key, 1);
+
+        if (outcome.finalFeatures().contains("ai.credits_extra") && outcome.finalFeatures().stream().noneMatch(licenses::consumesAi)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "DEPENDENCY_REQUIRED: Extra AI credits need at least one AI service.");
+        }
+        List<DependencyConfirmation> confirmations = outcome.requiresConfirmation().stream()
+            .map(c -> new DependencyConfirmation(c.featureKey(), c.requires(), c.kind().name(), c.priceMinor(), c.name()))
+            .toList();
+        return new DependencyResolution(Set.copyOf(outcome.finalFeatures()), resolvedQuantities, confirmations, outcome.autoAdded());
     }
 
     private static long due(Long unit, Optional<OrgLicenseService.Period> period, Instant now) {
@@ -277,11 +433,11 @@ public class LicenseQuoteService {
 
     // ------------------------------------------------------------------------------------------ helpers
 
-    private Set<String> target(Request request) {
+    private Selection target(Request request) {
         Set<String> keys = request.keys();
         if (keys.size() > MAX_FEATURES) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Too many add-ons in one change.");
         for (String k : keys) if (k == null || k.isBlank()) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Unknown add-on: " + k);
-        return keys;
+        return new Selection(keys, licenses.normalizeQuantities(keys, request.requestedQuantities()), request.confirmed());
     }
 
     private LicenseQuote find(OrgMembership me, Long quoteId) {
@@ -293,7 +449,20 @@ public class LicenseQuoteService {
         String status = "OPEN".equals(q.getStatus()) && !now.isBefore(q.getExpiresAt()) ? "EXPIRED" : q.getStatus();
         List<Line> lines = read(q.getLinesJson(), new TypeReference<List<Line>>() {});
         Totals totals = read(q.getTotalsJson(), Totals.class);
-        return new Quote(q.getId(), q.getConsultantId(), c.getDisplayName(), status, q.getCurrency(), lines, totals, false, q.getExpiresAt());
+        Stored stored = read(q.getRequestJson(), Stored.class);
+        return new Quote(
+            q.getId(),
+            q.getConsultantId(),
+            c.getDisplayName(),
+            status,
+            q.getCurrency(),
+            lines,
+            totals,
+            false,
+            q.getExpiresAt(),
+            stored.requiresConfirmation() == null ? List.of() : stored.requiresConfirmation(),
+            stored.autoAdded() == null ? List.of() : stored.autoAdded()
+        );
     }
 
     private String write(Object value) {

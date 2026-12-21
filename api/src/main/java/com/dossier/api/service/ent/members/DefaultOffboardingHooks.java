@@ -2,6 +2,7 @@ package com.dossier.api.service.ent.members;
 
 import com.dossier.api.domain.org.DataShareEvent;
 import com.dossier.api.service.ent.marketing.MarketerOffboardingService;
+import com.dossier.api.service.entitlement.OrgFeatureConsentService;
 import com.dossier.api.service.dto.ent.MemberActionDTO;
 import com.dossier.api.service.org.DataShareService;
 import jakarta.persistence.EntityManager;
@@ -145,9 +146,16 @@ public final class DefaultOffboardingHooks {
     public static class Consent implements OffboardingHook {
 
         private final DataShareService dataShare;
+        private final OrgFeatureConsentService featureConsents;
 
         public Consent(DataShareService dataShare) {
+            this(dataShare, null);
+        }
+
+        @Autowired
+        public Consent(DataShareService dataShare, OrgFeatureConsentService featureConsents) {
             this.dataShare = dataShare;
+            this.featureConsents = featureConsents;
         }
 
         @Override
@@ -171,6 +179,7 @@ public final class DefaultOffboardingHooks {
         public void apply(Context context) {
             dataShare.endPairingsTo(context.orgId(), context.memberId(), context.memberLogin());
             dataShare.endFor(context.orgId(), context.memberId(), context.memberLogin(), DataShareEvent.REASON_REMOVED, DataShareEvent.ACTOR_ORG_ADMIN);
+            if (featureConsents != null) featureConsents.endFor(context.orgId(), context.memberId(), context.memberLogin(), context.actorLogin());
         }
     }
 }

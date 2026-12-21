@@ -7,9 +7,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Which of the eight modules are on for one organization (12-identity.md section 3, 09 row 2): the organization is in the
- * module's {@code flag.enterprise.*} allow-list (and the master flag is on). The second conjunct of the contract, the
- * {@code ModuleGate.isOn} of a module PRODUCT, does not exist until Phase 5; a module with no product is on exactly when its
- * flag is.
+ * module's {@code flag.enterprise.*} allow-list (and the master flag is on). The second conjunct is applied by
+ * {@code ModuleGate.isOn}: a commercially restricted module also needs a live organization license once its product is priced.
  *
  * <p>A flag that is still only declared (not yet offered in admin, {@link EnterpriseSettingKeys#deferred()}) can not have been
  * switched on by anyone, so it reads off without a settings lookup (and without a warning per request). Fails closed: an

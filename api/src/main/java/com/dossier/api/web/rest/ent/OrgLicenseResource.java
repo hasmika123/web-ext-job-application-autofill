@@ -3,6 +3,7 @@ package com.dossier.api.web.rest.ent;
 import com.dossier.api.service.DemoGuard;
 import com.dossier.api.service.ent.IdempotencyService;
 import com.dossier.api.service.ent.licenses.LicenseQuoteService;
+import com.dossier.api.service.ent.licenses.OrgModuleService;
 import com.dossier.api.service.ent.licenses.OrgLicenseService;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.web.rest.org.OrgPermissionRequired;
@@ -63,7 +64,7 @@ public class OrgLicenseResource {
         return licenses.list(me);
     }
 
-    @Operation(summary = "What a licence can carry", description = "licenses.view. The base licence and the add-ons this organization can give, each with its contract price or null (price not set).")
+    @Operation(summary = "What a licence can carry", description = "licenses.view. The base licence and the add-ons this organization can give, each with its contract price or null (price not set), server-owned allowance/limit metadata, dependency hints and active presets.")
     @GetMapping("/catalog")
     @OrgPermissionRequired
     public OrgLicenseService.Catalog catalog(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me) {
@@ -77,7 +78,7 @@ public class OrgLicenseResource {
         return licenses.get(me, consultantId);
     }
 
-    @Operation(summary = "Price a licence change", description = "licenses.manage. Body {consultantId, features: [keys]}: the add-ons the licence should carry afterwards (a consultant without a licence gets one). Answers the quote: lines (CREATE, ADD_FEATURE, REMOVE_FEATURE, KEEP_FEATURE) with the monthly price and, when the organization has a billing period, what the rest of it costs now; totals (null amounts = price not set); expiresAt (enterprise.quote.ttl_minutes). 422 NO_CHANGE, 422 for an unknown add-on. Writes no audit row; nothing is billed.")
+    @Operation(summary = "Price a licence change", description = "licenses.manage. Body {consultantId, features: [keys], quantities?: {key: quantity}, confirmedCommercialDeps?: [keys]}: the add-ons the licence should carry afterwards (a consultant without a licence gets one). Quantities are server-validated against the catalog. Answers the authoritative quote with per-line prices, dependency confirmations, totals (null amounts = price not set) and expiresAt. 422 NO_CHANGE, 422 for an unknown add-on. Writes no audit row; nothing is billed.")
     @PostMapping("/quotes")
     @OrgPermissionRequired
     public LicenseQuoteService.Quote quote(@RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me, @RequestBody LicenseQuoteService.Request body) {
@@ -95,13 +96,20 @@ public class OrgLicenseResource {
     @Operation(summary = "Confirm a licence quote", description = "licenses.manage. Idempotency-Key optional (the same key answers the first reply). Re-prices the quote: 410 QUOTE_EXPIRED, 409 QUOTE_STALE (the licence or a price moved), 409 QUOTE_USED. Then the licence changes: additions now, removals at the end of the billing period when there is one (undo with DELETE /changes/{changeId}). Audit LICENSE_CHANGE. Answers the licence detail.")
     @PostMapping("/quotes/{quoteId}/confirm")
     @OrgPermissionRequired
-    public ResponseEntity<OrgLicenseService.Detail> confirm(
+    public ResponseEntity<?> confirm(
         @RequestAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE) OrgMembership me,
         @PathVariable Long quoteId,
         @RequestHeader(value = "Idempotency-Key", required = false) String key,
         HttpServletRequest request
     ) {
         demoGuard.assertNotDemo();
+        if (quotes.isModuleQuote(me, quoteId)) {
+            IdempotencyService.Outcome<OrgModuleService.Confirmation> out = idempotency.execute(
+                me, key, false, "POST", request.getRequestURI(), Map.of("quoteId", quoteId), 200, OrgModuleService.Confirmation.class, () -> quotes.confirmModule(me, quoteId));
+            ResponseEntity.BodyBuilder ok = ResponseEntity.status(out.status());
+            if (out.replayed()) ok.header("Idempotent-Replayed", "true");
+            return ok.body(out.body());
+        }
         IdempotencyService.Outcome<OrgLicenseService.Detail> out = idempotency.execute(
             me, key, false, "POST", request.getRequestURI(), Map.of("quoteId", quoteId), 200, OrgLicenseService.Detail.class, () -> quotes.confirm(me, quoteId));
         ResponseEntity.BodyBuilder ok = ResponseEntity.status(out.status());

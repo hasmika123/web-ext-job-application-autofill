@@ -45,7 +45,7 @@ class ChangeAuditCoverageTest {
         "Bio", "FieldCache", "InboxConnection", "InboxFolderState", "JobMatch", "JobMatchSetting", "NotificationPreference", "OnboardingDraft",
         "ProfileItem", "ProfileSuggestion", "ResumeDoc", "Subscription",
         // Organization structure and billing: written through the org audit trail (org_audit_event keeps actor, role, risk).
-        "DataShare", "Organization", "OrgMember", "OrgAssignment", "OrgHostname", "OrgRoleDefinition", "ConsultantLicense", "OrgBillingAccount",
+        "DataShare", "Organization", "OrgMember", "OrgAssignment", "OrgHostname", "OrgRoleDefinition", "ConsultantLicense", "OrgModuleLicense", "OrgBillingAccount",
         "OrgContract", "OrgSubscriptionItem", "UsageCounter",
         // Consultant workspace working data: the consultant's own rows.
         "CwsAvailabilityBlock", "CwsInterviewDetail", "CwsInterviewFeedback", "CwsJobSource", "CwsNotificationPref", "CwsOpportunityResponse",

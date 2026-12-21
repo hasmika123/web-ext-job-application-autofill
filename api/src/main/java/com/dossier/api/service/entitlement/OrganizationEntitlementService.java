@@ -27,6 +27,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -146,7 +147,7 @@ public class OrganizationEntitlementService {
         }
         if (request.quantity() < 0) throw new IllegalArgumentException("quantity cannot be negative");
         if (request.quantity() > 0 && (request.idempotencyKey() == null || request.idempotencyKey().isBlank())) {
-            throw new IllegalArgumentException("idempotencyKey is required when quantity is positive");
+            return deny(ReasonCode.IDEMPOTENCY_KEY_REQUIRED, Map.of("header", "Idempotency-Key"));
         }
 
         Instant now = clock.instant();
@@ -214,12 +215,18 @@ public class OrganizationEntitlementService {
             return denied(assigned);
         }
 
-        for (String consentKind : consentDependencies(request.featureKey())) {
+        for (String consentKind : consentDependencies(request)) {
             if (consent.allows(org.orgId(), org.beneficiaryMemberId(), org.actorMemberId(), consentKind)) continue;
             release(org.orgId(), reservation, now, "DENIED");
             return deny(
                 ReasonCode.CONSENT_REQUIRED,
-                Map.of("beneficiaryMemberId", org.beneficiaryMemberId(), "consentKind", consentKind)
+                Map.of(
+                    "beneficiary", org.beneficiaryMemberId(),
+                    "beneficiaryMemberId", org.beneficiaryMemberId(),
+                    "consentKind", consentKind,
+                    "requestable", true,
+                    "requestUrl", "/api/orgs/" + org.orgId() + "/consultants/" + org.beneficiaryMemberId() + "/consent-requests"
+                )
             );
         }
 
@@ -235,8 +242,14 @@ public class OrganizationEntitlementService {
 
     /** Check and throw the stable entitlement exception on a refusal. */
     public void require(EntitlementRequest request) {
+        requireDecision(request);
+    }
+
+    /** Check and return the allowed decision so an HTTP handler can settle its reservation. */
+    public EntitlementDecision requireDecision(EntitlementRequest request) {
         EntitlementDecision decision = check(request);
         if (!decision.allowed()) throw new EntitlementException(decision.reasonCode(), decision.details());
+        return decision;
     }
 
     /** A menu-safe access check: it never reserves usage. */
@@ -328,17 +341,21 @@ public class OrganizationEntitlementService {
         return Optional.empty();
     }
 
-    private List<String> consentDependencies(String featureKey) {
+    private List<String> consentDependencies(EntitlementRequest request) {
+        LinkedHashSet<String> dependencies = new LinkedHashSet<>();
         try {
-            return jdbc.queryForList(
+            dependencies.addAll(jdbc.queryForList(
                 "SELECT requires_feature_key FROM feature_dependency WHERE feature_key = ? AND kind = 'CONSENT' AND active = TRUE ORDER BY requires_feature_key",
                 String.class,
-                featureKey
-            );
+                request.featureKey()
+            ));
         } catch (RuntimeException e) {
-            LOG.error("Unable to read consent dependencies for {}; refusing closed", featureKey, e);
-            return List.of("consent.catalog_unavailable");
+            LOG.error("Unable to read consent dependencies for {}; refusing closed", request.featureKey(), e);
+            dependencies.add("consent.catalog_unavailable");
         }
+        if ("resumes.edit_for".equals(request.permissionKey())) dependencies.add(ConsentKinds.RESUME_EDIT);
+        if ("resumes.view_org".equals(request.permissionKey())) dependencies.add(ConsentKinds.RESUME_VIEW_ORG);
+        return List.copyOf(dependencies);
     }
 
     private void release(Long orgId, OrgUsageLedger.Reservation reservation, Instant now, String reason) {

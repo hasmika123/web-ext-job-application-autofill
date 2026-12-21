@@ -2,10 +2,12 @@ package com.dossier.api.service.entitlement;
 
 import com.dossier.api.domain.enumeration.ShareScope;
 import com.dossier.api.service.org.DataShareService;
-import org.springframework.stereotype.Service;
 
-/** Temporary X5.6 default: only a live FULL data-share pairing names an acting member. */
-@Service
+/**
+ * Compatibility implementation for callers/tests that need the original
+ * FULL-pairing-only behavior. The application bean is {@link JpaConsentGate},
+ * which adds the X7.6 per-feature source.
+ */
 public class DataShareConsentGate implements ConsentGate {
 
     private final DataShareService dataShare;

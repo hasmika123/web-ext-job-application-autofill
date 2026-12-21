@@ -28,8 +28,12 @@ public final class RoleWriteDTO {
     /** Edit a role: a null field is unchanged; {@code permissions}, when present, replaces the whole set. */
     public record UpdateRequest(String name, String description, List<PermissionInput> permissions) {}
 
-    /** Replace the roles of a member: {@code primaryRoleId} may be omitted only when there is exactly one role. */
-    public record MemberRolesRequest(List<Long> roleIds, Long primaryRoleId) {}
+    /** Replace the roles of a member: {@code primaryRoleId} may be omitted only when there is exactly one role. A paid module delta must name its open quote. */
+    public record MemberRolesRequest(List<Long> roleIds, Long primaryRoleId, Long moduleQuoteId) {
+        public MemberRolesRequest(List<Long> roleIds, Long primaryRoleId) {
+            this(roleIds, primaryRoleId, null);
+        }
+    }
 
     /** A role with its rows and the version the client must send back as {@code If-Match}. */
     public record RoleDetail(

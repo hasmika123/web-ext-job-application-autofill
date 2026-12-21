@@ -19,6 +19,7 @@ import com.dossier.api.service.dto.ent.RoleWriteDTO;
 import com.dossier.api.service.ent.authz.AuthzOperation;
 import com.dossier.api.service.ent.authz.EntPermissions;
 import com.dossier.api.service.ent.authz.OrgStateRules;
+import com.dossier.api.service.ent.licenses.OrgModuleService;
 import com.dossier.api.service.org.OrgAuditService;
 import com.dossier.api.service.org.OrgException;
 import com.dossier.api.service.org.OrgMembership;
@@ -107,6 +108,7 @@ public class OrgRoleWriteService {
     private final OrgAuditService audit;
     private final OrgAuditEventRepository auditEvents;
     private final ObjectMapper json;
+    private final OrgModuleService modules;
 
     public OrgRoleWriteService(
         OrgRoleRepository roles,
@@ -117,7 +119,8 @@ public class OrgRoleWriteService {
         OrgRoleService read,
         OrgAuditService audit,
         OrgAuditEventRepository auditEvents,
-        ObjectMapper json
+        ObjectMapper json,
+        OrgModuleService modules
     ) {
         this.roles = roles;
         this.permissions = permissions;
@@ -128,6 +131,7 @@ public class OrgRoleWriteService {
         this.audit = audit;
         this.auditEvents = auditEvents;
         this.json = json;
+        this.modules = modules;
     }
 
     // ---- reads for the page ---------------------------------------------------------------------------------------------
@@ -539,6 +543,15 @@ public class OrgRoleWriteService {
         }
         // Last admin: the organization keeps at least one Owner and one admin-level person.
         guardLastAdmin(orgId, seat, currentIds, newIds, defs);
+
+        List<OrgRoleDefinition> currentRoleDefs = currentIds.stream().map(defs::get).filter(Objects::nonNull).toList();
+        List<OrgRoleDefinition> newRoleDefs = newIds.stream().map(defs::get).filter(Objects::nonNull).toList();
+        List<OrgModuleService.RoleQuantityChange> moduleChanges = modules.roleQuantityChanges(orgId, currentRoleDefs, newRoleDefs);
+        if (!moduleChanges.isEmpty()) {
+            if (moduleChanges.size() != 1) throw OrgException.coded(409, OrgModuleService.MODULE_QUOTE_REQUIRED, "A separate module quote is required for each paid role module", Map.of());
+            OrgModuleService.RoleQuantityChange change = moduleChanges.get(0);
+            modules.confirmForRole(me, req.moduleQuoteId(), change.moduleKey(), change.targetQuantity());
+        }
 
         Instant now = Instant.now();
         for (OrgMemberRole row : live) {

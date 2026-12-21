@@ -12,8 +12,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Step 6 backed by the existing enterprise flag. If an ORG_MODULE product has
- * an active catalog price, the missing X5.11 license source fails closed until
- * a {@link ModuleLicenseSource} is registered.
+ * an active catalog price, the module requires a {@link ModuleLicenseSource};
+ * the gate fails closed if no source is available or it has no live license.
  */
 @Service
 public class FlagModuleGate implements ModuleGate {

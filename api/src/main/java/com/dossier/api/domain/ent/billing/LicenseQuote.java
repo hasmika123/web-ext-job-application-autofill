@@ -23,8 +23,18 @@ public class LicenseQuote implements Serializable {
     @Column(name = "org_id", nullable = false)
     private Long orgId;
 
-    @Column(name = "consultant_id", nullable = false)
+    @Column(name = "consultant_id")
     private Long consultantId;
+
+    /** CONSULTANT for the original licence flow; ORG_MODULE for X5.11 module quotes. */
+    @Column(name = "quote_kind", length = 16, nullable = false)
+    private String quoteKind = "CONSULTANT";
+
+    @Column(name = "module_key", length = 60)
+    private String moduleKey;
+
+    @Column(name = "module_quantity")
+    private Integer moduleQuantity;
 
     @Column(name = "status", length = 12, nullable = false)
     private String status = "OPEN";
@@ -63,6 +73,12 @@ public class LicenseQuote implements Serializable {
     public void setOrgId(Long orgId) { this.orgId = orgId; }
     public Long getConsultantId() { return consultantId; }
     public void setConsultantId(Long consultantId) { this.consultantId = consultantId; }
+    public String getQuoteKind() { return quoteKind; }
+    public void setQuoteKind(String quoteKind) { this.quoteKind = quoteKind; }
+    public String getModuleKey() { return moduleKey; }
+    public void setModuleKey(String moduleKey) { this.moduleKey = moduleKey; }
+    public Integer getModuleQuantity() { return moduleQuantity; }
+    public void setModuleQuantity(Integer moduleQuantity) { this.moduleQuantity = moduleQuantity; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getRequestJson() { return requestJson; }

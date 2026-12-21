@@ -49,6 +49,15 @@ public interface OrgMemberRoleRepository extends Repository<OrgMemberRole, Long>
     )
     long countSeatsWithAnyRole(@Param("orgId") Long orgId, @Param("statuses") Collection<com.dossier.api.domain.enumeration.OrgMemberStatus> statuses);
 
+    /** Active seats holding a system role or an organization role cloned from the supplied template key. */
+    @Query(
+        "select count(distinct m.memberId) from OrgMemberRole m, OrgMember s, OrgRoleDefinition r " +
+        "where m.orgId = :orgId and m.endsAt is null and s.orgId = :orgId and s.id = m.memberId " +
+        "and s.status = com.dossier.api.domain.enumeration.OrgMemberStatus.ACTIVE and r.id = m.roleId " +
+        "and (r.roleKey = :roleKey or r.templateKey = :roleKey)"
+    )
+    long countActiveSeatsWithRoleKey(@Param("orgId") Long orgId, @Param("roleKey") String roleKey);
+
     /** X1.14: (roleId, seats) for every role held by a live seat of the organization. */
     @Query(
         "select m.roleId, count(distinct m.memberId) from OrgMemberRole m, OrgMember s where m.orgId = :orgId and m.endsAt is null " +

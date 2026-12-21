@@ -18,7 +18,10 @@ class TechnicalStructureTest {
     @ArchTest
     static final ArchRule respectsTechnicalArchitectureLayers = layeredArchitecture()
         .consideringAllDependencies()
-        .layer("Config").definedBy("..config..")
+        // Cross-cutting MVC/AOP infrastructure is configuration-layer code: it may
+        // depend on the service and web seams, but application layers must not
+        // depend on it.
+        .layer("Config").definedBy("..config..", "..aop..")
         .layer("Web").definedBy("..web..")
         .optionalLayer("Service").definedBy("..service..")
         .layer("Security").definedBy("..security..")

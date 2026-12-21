@@ -29,9 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>the organization's state allows the operation ({@link OrgStateRules});</li>
  *   <li>the caller's effective permissions hold every key asked for;</li>
  *   <li>the target member is inside the scope the caller holds each key at ({@link ScopeEvaluator});</li>
- *   <li>6, 7, 8: module availability, beneficiary licence, allowance: {@link AuthzStep} hooks (X5.6), absent until then;</li>
+ *   <li>6, 7, 8: module availability, beneficiary licence, allowance: optional {@link AuthzStep} hooks for direct callers;
+ *       feature-consuming requests use {@code OrganizationEntitlementService} so reservation happens before step 9;</li>
  *   <li>9: acting for someone else needs an effective assignment of the right kind (a wide scope is enough for a READ);</li>
- *   <li>10, 11: consent and subscription state: hooks (X7.6, X5.6), absent until then.</li>
+ *   <li>10, 11: consent and subscription state: optional hooks for direct callers; the central entitlement boundary evaluates
+ *       these for feature-consuming requests.</li>
  * </ol>
  *
  * Fails closed throughout: a null organization, an unregistered permission key, a beneficiary that was asked for but not

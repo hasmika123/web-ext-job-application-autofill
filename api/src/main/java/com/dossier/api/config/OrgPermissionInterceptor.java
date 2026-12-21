@@ -9,12 +9,17 @@ import com.dossier.api.service.ent.authz.AuthzDecision;
 import com.dossier.api.service.ent.authz.AuthzOperation;
 import com.dossier.api.service.ent.authz.AuthzRequest;
 import com.dossier.api.service.ent.authz.Beneficiary;
+import com.dossier.api.service.entitlement.EntitlementContext;
+import com.dossier.api.service.entitlement.EntitlementDecision;
+import com.dossier.api.service.entitlement.EntitlementRequest;
+import com.dossier.api.service.entitlement.OrganizationEntitlementService;
 import com.dossier.api.service.org.OrgAccessService;
 import com.dossier.api.service.org.OrgFeatureFlag;
 import com.dossier.api.service.org.OrgMembership;
 import com.dossier.api.service.org.OrgNotFoundException;
 import com.dossier.api.web.rest.org.OrgPermissionRequired;
 import com.dossier.api.web.rest.org.OrgUnscoped;
+import com.dossier.api.web.rest.org.RequiresFeature;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.LinkedHashSet;
@@ -43,10 +48,11 @@ import org.springframework.web.servlet.HandlerMapping;
  *
  * Non-handler dispatches (static resources, error pages) are not org handlers and pass through.
  *
- * <p>Enterprise V2 (X1.7): for an organization in the enterprise flag the check is {@link AuthorizationService#authorize}, the
- * fixed 11-step order (tenant, membership, organization state, permission, scope, assignment...) against the beneficiary the
- * annotation names; the decision is stored next to the membership. For every other organization (the shipped default) the
- * legacy {@link OrgAccessService} calls below run exactly as before, so nothing changes until the flag is turned on.
+ * <p>Enterprise V2 (X1.7/X5.16): for an organization in the enterprise flag the permission wall uses
+ * {@link AuthorizationService#require}. A method carrying {@link RequiresFeature} then enters the central
+ * {@code OrganizationEntitlementService} boundary, which evaluates module, license, usage, assignment, consent and
+ * subscription state in the documented order. For every other organization (the shipped default) the legacy
+ * {@link OrgAccessService} calls below run exactly as before, so nothing changes until the flag is turned on.
  */
 public class OrgPermissionInterceptor implements HandlerInterceptor {
 
@@ -56,10 +62,11 @@ public class OrgPermissionInterceptor implements HandlerInterceptor {
     private final OrgFeatureFlag featureFlag;
     private final EnterpriseFeatureFlag enterpriseFlag;
     private final AuthorizationService authorization;
+    private final OrganizationEntitlementService entitlements;
 
     /** {@code enterpriseFlag} null (tests that do not exercise enterprise routes) = fail closed: every {@code /api/orgs/{id}/enterprise/**} handler is a 404. */
     public OrgPermissionInterceptor(OrgAccessService accessService, OrgFeatureFlag featureFlag, EnterpriseFeatureFlag enterpriseFlag) {
-        this(accessService, featureFlag, enterpriseFlag, null);
+        this(accessService, featureFlag, enterpriseFlag, null, null);
     }
 
     /** {@code authorization} null = the legacy check for every organization (what the three-argument constructor gives). */
@@ -69,10 +76,22 @@ public class OrgPermissionInterceptor implements HandlerInterceptor {
         EnterpriseFeatureFlag enterpriseFlag,
         AuthorizationService authorization
     ) {
+        this(accessService, featureFlag, enterpriseFlag, authorization, null);
+    }
+
+    /** Production constructor: the permission wall stays first, then feature handlers enter the entitlement boundary. */
+    public OrgPermissionInterceptor(
+        OrgAccessService accessService,
+        OrgFeatureFlag featureFlag,
+        EnterpriseFeatureFlag enterpriseFlag,
+        AuthorizationService authorization,
+        OrganizationEntitlementService entitlements
+    ) {
         this.featureFlag = featureFlag;
         this.accessService = accessService;
         this.enterpriseFlag = enterpriseFlag;
         this.authorization = authorization;
+        this.entitlements = entitlements;
     }
 
     @Override
@@ -102,7 +121,7 @@ public class OrgPermissionInterceptor implements HandlerInterceptor {
             throw new OrgNotFoundException();
         }
         if (authorization != null && enterpriseFlag != null && enterpriseFlag.isEnabled(orgId)) {
-            enterpriseCheck(request, required, vars, orgId, tenant);
+            enterpriseCheck(request, required, method.getMethodAnnotation(RequiresFeature.class), vars, orgId, tenant);
             return true;
         }
         OrgMembership membership = required.value().length == 0
@@ -119,30 +138,17 @@ public class OrgPermissionInterceptor implements HandlerInterceptor {
     /** Request attribute a body-caching component may set to the {@code beneficiaryMemberId} of the body (the interceptor cannot read a body before the handler). */
     public static final String BODY_BENEFICIARY_ATTRIBUTE = "com.dossier.api.authz.bodyBeneficiary";
 
-    private void enterpriseCheck(HttpServletRequest request, OrgPermissionRequired required, Map<String, String> vars, Long orgId, TenantContext tenant) {
-        Beneficiary beneficiary = required.beneficiary();
-        Long beneficiaryId = null;
-        switch (beneficiary) {
-            case NONE, SELF -> {}
-            case PATH_MEMBER -> beneficiaryId = id(vars == null ? null : vars.get(required.scopeTarget().isBlank() ? "memberId" : required.scopeTarget()));
-            case QUERY_MEMBER -> {
-                Set<String> given = new LinkedHashSet<>();
-                for (String name : List.of("for", "memberId")) {
-                    String[] values = request.getParameterValues(name);
-                    if (values != null) for (String v : values) if (v != null && !v.isBlank()) given.add(v.trim());
-                }
-                if (given.isEmpty()) beneficiary = Beneficiary.SELF; // no ?for=: the caller's own
-                else if (given.size() > 1) throw new OrgNotFoundException(); // two different answers: refuse, never pick one
-                else beneficiaryId = id(given.iterator().next());
-            }
-            case BODY_MEMBER -> {
-                if (!(request.getAttribute(BODY_BENEFICIARY_ATTRIBUTE) instanceof Long fromBody)) {
-                    LOG.error("{} needs the body beneficiary but nothing supplied it; refusing", request.getRequestURI());
-                    throw new OrgNotFoundException();
-                }
-                beneficiaryId = fromBody;
-            }
-        }
+    private void enterpriseCheck(
+        HttpServletRequest request,
+        OrgPermissionRequired required,
+        RequiresFeature feature,
+        Map<String, String> vars,
+        Long orgId,
+        TenantContext tenant
+    ) {
+        Beneficiary beneficiary = feature == null ? required.beneficiary() : feature.beneficiary();
+        if (beneficiary == Beneficiary.QUERY_MEMBER && noQueryBeneficiary(request)) beneficiary = Beneficiary.SELF;
+        Long beneficiaryId = resolveBeneficiary(request, beneficiary, required.scopeTarget(), vars);
         List<String> keys = java.util.Arrays.stream(required.value()).map(OrgPermission::key).toList();
         AuthzRequest authz = new AuthzRequest(
             orgId, keys, beneficiary, beneficiaryId, AuthzOperation.ofHttpMethod(request.getMethod()), required.stateAction(), tenant,
@@ -151,6 +157,62 @@ public class OrgPermissionInterceptor implements HandlerInterceptor {
         AuthzDecision decision = authorization.require(authz);
         request.setAttribute(OrgPermissionRequired.MEMBERSHIP_ATTRIBUTE, decision.membership());
         request.setAttribute(AuthzDecision.ATTRIBUTE, decision);
+
+        if (feature == null) return;
+        if (entitlements == null || decision.membership() == null || decision.membership().memberId() == null) {
+            throw new OrgNotFoundException();
+        }
+        Long featureBeneficiary = beneficiaryId == null ? decision.membership().memberId() : beneficiaryId;
+        String idempotencyKey = feature.quantity() > 0 ? request.getHeader(feature.idempotencyHeader()) : null;
+        EntitlementDecision entitlement = entitlements.requireDecision(
+            new EntitlementRequest(
+                new EntitlementContext.Org(orgId, decision.membership().memberId(), featureBeneficiary),
+                feature.value(),
+                feature.quantity(),
+                idempotencyKey,
+                feature.referenceType().isBlank() ? null : feature.referenceType(),
+                null,
+                keys.isEmpty() ? null : keys.get(0),
+                AuthzOperation.ofHttpMethod(request.getMethod())
+            )
+        );
+        request.setAttribute(EntitlementDecision.ATTRIBUTE, entitlement);
+    }
+
+    private static boolean noQueryBeneficiary(HttpServletRequest request) {
+        for (String name : List.of("for", "memberId")) {
+            String[] values = request.getParameterValues(name);
+            if (values != null) for (String value : values) if (value != null && !value.isBlank()) return false;
+        }
+        return true;
+    }
+
+    private Long resolveBeneficiary(HttpServletRequest request, Beneficiary beneficiary, String scopeTarget, Map<String, String> vars) {
+        switch (beneficiary) {
+            case NONE, SELF -> {}
+            case PATH_MEMBER -> {
+                String target = scopeTarget == null || scopeTarget.isBlank() ? "memberId" : scopeTarget;
+                return id(vars == null ? null : vars.get(target));
+            }
+            case QUERY_MEMBER -> {
+                Set<String> given = new LinkedHashSet<>();
+                for (String name : List.of("for", "memberId")) {
+                    String[] values = request.getParameterValues(name);
+                    if (values != null) for (String v : values) if (v != null && !v.isBlank()) given.add(v.trim());
+                }
+                if (given.isEmpty()) return null; // no ?for=: the caller's own
+                else if (given.size() > 1) throw new OrgNotFoundException(); // two different answers: refuse, never pick one
+                else return id(given.iterator().next());
+            }
+            case BODY_MEMBER -> {
+                if (!(request.getAttribute(BODY_BENEFICIARY_ATTRIBUTE) instanceof Long fromBody)) {
+                    LOG.error("{} needs the body beneficiary but nothing supplied it; refusing", request.getRequestURI());
+                    throw new OrgNotFoundException();
+                }
+                return fromBody;
+            }
+        }
+        return null;
     }
 
     private static Long tokenTenant() {

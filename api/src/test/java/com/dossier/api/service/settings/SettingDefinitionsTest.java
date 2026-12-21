@@ -239,7 +239,7 @@ class SettingDefinitionsTest {
         assertThat(deferred).contains(
             "flag.enterprise.hr_finance", "flag.enterprise.extension_workspaces",
             "enterprise.domains.subdomains_per_day",
-            "org.consent.request_cooldown_days", "enterprise.billing.mode_default", "enterprise.usage.retention_months"
+            "enterprise.billing.mode_default", "enterprise.usage.retention_months"
         );
         for (String k : deferred) {
             assertThat(SettingDefinitions.find(k)).as("%s must not be offered in admin yet", k).isNull();

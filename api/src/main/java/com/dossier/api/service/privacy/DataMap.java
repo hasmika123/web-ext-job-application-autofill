@@ -130,6 +130,9 @@ public final class DataMap {
             add(e, new Entry(t, DataClass.ORG_PEOPLE, List.of(), orgPeople + (t.equals("idempotency_record") ? " (purged by its own nightly job)" : ""), null, "organization-held record about a person who is not the account holder, or an organization setting", null));
         }
         add(e, new Entry("data_share_event", DataClass.ORG_PEOPLE, List.of(), "OrgMembershipPrivacyService.eraseFor (one ERASED event keeps the proof; the history holds no profile data)", null, "consent history, listed in the organizations section", null));
+        add(e, new Entry("org_feature_consent", DataClass.ORG_PEOPLE, List.of(), "OrgFeatureConsentService.endFor on leave; the live grant ends immediately", null, "per-feature consent settings held by the organization", null));
+        add(e, new Entry("consent_request", DataClass.ORG_PEOPLE, List.of(), "organization-owned cooldown and notification request history", null, "per-feature consent request history", null));
+        add(e, new Entry("consent_event", DataClass.ORG_PEOPLE, List.of(), "append-only, login-keyed consent proof that remains when the member seat is erased", null, "per-feature consent history", null));
         add(e, new Entry("org_audit_event", DataClass.ORG_PEOPLE, List.of(), "the organization's accountability trail, keyed by login strings; an enterprise login is never written, the seat label is", null, "organization audit trail", null));
         add(e, new Entry("org_member", DataClass.ORG_PEOPLE, List.of(), "OrgMembershipPrivacyService.eraseFor (user id, invite e-mail and name cleared, status ERASED)", "organizations", null, null));
 

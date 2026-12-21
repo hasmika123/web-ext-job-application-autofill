@@ -117,6 +117,10 @@ public class ExceptionTranslator extends ResponseEntityExceptionHandler {
         if (ex instanceof com.dossier.api.service.settings.SettingsException settingEx) return (ProblemDetailWithCause) new SettingsProblemException(
             settingEx
         ).getBody();
+        // Enterprise V2 entitlement boundary (X5.6/X5.16): preserve the stable reason code and only expose details for non-404 refusals.
+        if (ex instanceof com.dossier.api.service.entitlement.EntitlementException entitlementEx) return (ProblemDetailWithCause) new EntitlementProblemException(
+            entitlementEx
+        ).getBody();
         // Org tenant model (O1.x) — a refused organization operation, incl. the generic 404 for a foreign org.
         if (ex instanceof com.dossier.api.service.org.OrgException orgEx) return (ProblemDetailWithCause) new OrgProblemException(
             orgEx
