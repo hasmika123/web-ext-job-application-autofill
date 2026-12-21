@@ -103,7 +103,7 @@
 | X5.7 usage_event ledger + usage_counter: reserve/commit/release with idempotency keys, TTL… | Not Started | Sonnet (API) | — | deps X5.4 |
 | X5.6 EntitlementService.check/require with EntitlementContext (PERSONAL | ORG) and the… | Not Started | Sonnet (API) | — | deps X5.7, X1.7, X4.7; needs X4.7 for step 9 |
 | X5.16 @RequiresFeature(beneficiary = NONE|SELF|PATH_MEMBER|BODY_MEMBER|QUERY_MEMBER) +… | Not Started | Sonnet (API) | — | deps X5.6, X1.7 — split (Session E) |
-| X5.11 Org modules: org_module_license (FLAT / PER_ROLE quantity), the marketer seat as… | Not Started | Sonnet (API) | — | deps X5.4, X1.14; Roles page alignment (B) |
+| X5.11 Org modules: org_module_license (FLAT / PER_ROLE quantity), the marketer seat as… | Partial (2026-12-21: backend source, gate, quotes, role reconciliation and management API complete; live MySQL integration remains blocked by unavailable Docker) | Sonnet (API) | `service/ent/licenses/OrgModuleService`, `web/rest/ent/OrgModuleResource`, `OrgModuleServiceTest`, `FlagModuleGateTest` | deps X5.4, X1.14; Roles page alignment (B) |
 | X5.8 Migrate the eight isPro callers to EntitlementService.require with context-aware… | Not Started | Sonnet (API) | — | deps X5.16; personal path byte-identical |
 | X5.12 Bulk license operations API: one BULK quote for many members (ids or… | Not Started | Sonnet (API) | — | deps X5.4, X4.5 |
 | X5.9 PersonalSubscriptionUnchangedIT (scenario E, 12 steps) + WriterRegistryTest +… | Not Started | Sonnet (API+Web) | — | deps X5.8; required CI job |
@@ -121,9 +121,9 @@
 | X6.8 OrgSeatReconciler nightly + billing_drift + admin attention; dunning (PAST_DUE banner… | Not Started | Sonnet (API) | — | deps X6.15 |
 | X6.1 Subscription Overview page: consultants/licensed/unlicensed tiles, monthly recurring… | Not Started | Sonnet (Web+API) | — | deps X6.7, X2.16, X2.17, X2.15; needs X2.2 shell |
 | X6.2 Consultant Licenses page: cards (390) / table (1440), filters, search, sort, status… | Not Started | Sonnet (Web) | — | deps X6.1, X5.12, X2.15 |
-| X6.3 Configure Consultant License: summary, base, feature picker with… | Not Started | Sonnet (Web) | — | deps X6.2, X2.15; E2E-C UI |
+| X6.3 Configure Consultant License: summary, base, feature picker with… | Code complete locally (2026-12-21: catalog metadata, dependency hints, presets, stackable quantities, authoritative debounced quotes, expiry refresh and final confirmation) | Sonnet (Web) | `LicensesPage`, `LicenseQuote` API/web tests | deps X6.2, X2.15; X6.13 commercial cost-confirmation/bulk flow and browser/Docker E2E remain open |
 | X6.13 Cost-confirmation sheet for COMMERCIAL dependencies (full cost impact, explicit… | Not Started | Sonnet (Web) | — | deps X6.2, X6.3, X5.12, X2.15 — split (Session E) |
-| X6.4 Billing & Invoices page: Account (status, currency, payment method via Stripe portal… | Not Started | Sonnet (Web+API) | — | deps X6.14, X6.12, X2.15 |
+| X6.4 Billing & Invoices page: Account (status, currency, payment method via Stripe portal… | Code complete locally (2026-12-21: contacts autosave/undo, invoice PDF links and line labels, contract-summary PDF, unpaid setup-fee card; X6.12 activation actions and browser/Docker verification remain open) | Sonnet (Web+API) | `BillingPage`, `OrgBillingResource`, `OrgBillingContactsService`, `ContractSummaryPdf`, focused billing tests | deps X6.14, X6.12, X2.15 |
 | X6.5 Feature Usage page (by consultant / feature / team / history, remaining allowances, AI… | Not Started | Sonnet (Web) | — | deps X5.7, X6.1, X2.15 |
 | X6.9 Platform Pricing Admin (admin page kit): Features, Presets, Volume tiers tabs +… | Not Started | Sonnet (Web+API) | — | deps X5.13, X5.2, X5.3; admin page kit |
 | X6.16 Platform Pricing Admin — Discounts and Contracts tabs (Commercial Agreements)… | Not Started | Sonnet (Web) | — | deps X6.9, X5.15 — split (Session E) |

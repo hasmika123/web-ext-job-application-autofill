@@ -1,64 +1,56 @@
 # 6.2 Finish the permission check
 
-Status: in-progress
-Triage: ready-for-agent
+Status: code-complete
+Triage: ready-for-human
 Type: task
 Owner: Codex
 Started: 2026-12-20
 
 ## Finding
 
-The artifact's 6.2 finding is valid. `AuthorizationService` implements steps 1–5 and 9 of the documented eleven-step authorization order, but steps 6–8, 10, and 11 are only an extension-point loop. No production `AuthzStep` implementation is registered, so the central service does not yet perform module availability, beneficiary feature licensing, allowance reservation, consent, or subscription-state checks.
+The artifact's 6.2 finding was valid at the start of this work: `AuthorizationService` had the 1–5 and 9 permission/assignment checks, while its optional hook seam had no production implementations. The repository's intended design is that feature-consuming calls enter `OrganizationEntitlementService`, not that the raw permission service duplicate usage reservation and release logic.
 
-This cannot be safely closed by adding a local hard-coded check. The repository's own design separates these checks into the X5.6/X5.7/X5.11/X7.6 contracts, and the current branch records those stories as not started. X5.6 also depends on the X4.7 assignment foundation for its step-9 contract.
+The organization entitlement boundary is now implemented locally. `AuthorizationService` remains the reusable tenant/membership/state/permission/scope/assignment service; `OrganizationEntitlementService` composes the remaining module, license, usage, consent and subscription checks in the documented order. No duplicate `AuthzStep` beans were added because that would reserve or release the same usage from two paths.
 
-## Exact work required
+## Exact work completed
 
-1. Complete the X5.7 usage ledger contract: generic reservation, idempotency, allowance resolution, period handling, release/commit, and reservation identity in the decision.
-2. Complete X5.11's module entitlement contract, including the feature/module mapping and `org_module_license` source used by step 6.
-3. Implement X5.6's organization entitlement request/decision service over `AuthorizationService`: step 6 module, step 7 beneficiary license, step 8 reservation, step 10 consent-gate interface/default, and step 11 subscription state.
-4. Complete X7.6's per-feature consent source and replace the temporary FULL-pairing-only consent implementation through the `ConsentGate` seam.
-5. Add the X5.16 annotation/interceptor/commit-advice coverage separately so every feature-consuming HTTP handler actually enters the central gate.
+1. Verified and wired the X5.7 usage contract: idempotency is required for consuming requests, reservations are created before assignment, and later assignment/consent/subscription refusals release a new reservation. `UsageCommitAdvice` commits successful annotated HTTP work and releases non-2xx or failed work.
+2. Completed the X5.11 module contract: live `org_module_license` source, feature/module gate, FLAT and PER_ROLE quantities, module quote creation and confirmation, role-grant quote enforcement, immediate additions, and period-end reductions.
+3. Completed the X5.6 organization entitlement boundary over `AuthorizationService`: module, beneficiary license, allowance reservation, assignment, consent dependencies, subscription state, stable reason codes, and request decision attributes.
+4. Completed the X7.6 backend consent source: `org_feature_consent`, append-only `consent_event`, cooldown-limited `consent_request`, feature-consent APIs, share-scope API, consent-request API, offboarding cleanup, and `ConsentGate` integration. The cooldown uses the organization override when present and the registered default otherwise.
+5. Completed the X5.16 HTTP wiring foundation: `@RequiresFeature`, beneficiary resolution, idempotency-header handling, interceptor entry into the central entitlement service, and automatic reservation settlement. Matching and marketer-tailoring paths remain explicit specialized checks as required by `docs/enterprise-v2/37-entitlement-hooks.md`; they were not blindly double-gated.
 
 ## Evidence
 
-- Artifact point 6.2: steps 6–8, 10, and 11 of the eleven-step authorization check have no code; the starting reference is `service/ent/authz/AuthorizationService.java`.
-- `api/src/main/java/com/dossier/api/service/ent/authz/AuthorizationService.java`: steps 6–8 and 10–11 call `runHooks(...)`; the class Javadoc says those hooks are absent until X5.6/X7.6.
-- `api/src/main/java/com/dossier/api/service/ent/authz/AuthzStep.java`: defines the hook interface but states that no bean is registered until the entitlement stories ship.
-- `rg` over `api/src/main/java` finds no production class implementing `AuthzStep`; the only implementations are anonymous test hooks in `AuthorizationServiceTest`.
-- `api/src/main/java/com/dossier/api/service/ent/pipeline/OpportunityMatchingEntitlementService.java`: performs a matching-specific license, consent, and usage flow outside the central service; it does not provide the general eleven-step gate.
-- `docs/enterprise-v2/05-permission-model.md` §2 and `docs/enterprise-v2/24-entitlements.md` §3 define the missing checks and their order.
-- `docs/enterprise-v2/07-backlog.md`: X5.6 depends on X5.7, X1.7, and X4.7; X5.7, X5.11, and X7.6 are separate stories.
-- `docs/enterprise-v2/progress-tracker.md`: X4.7, X5.7, X5.6, X5.11, and X7.6 are marked `Not Started`.
-- `TenantModules` explicitly documents that the paid module product gate does not exist until Phase 5; `FeatureDefinition` has no module-key field; no `org_module_license` domain/repository/migration exists in this checkout.
+- Artifact point 6.2 names the missing steps 6–8, 10 and 11 and points to `service/ent/authz/AuthorizationService.java`.
+- `api/src/main/java/com/dossier/api/service/entitlement/OrganizationEntitlementService.java` now performs the missing organization feature checks and releases reservations when step 9, consent or subscription state refuses.
+- `api/src/main/java/com/dossier/api/config/OrgPermissionInterceptor.java` stores the base `AuthzDecision`, then sends `@RequiresFeature` methods through `OrganizationEntitlementService` and stores the `EntitlementDecision`.
+- `api/src/main/java/com/dossier/api/service/ent/licenses/OrgModuleService.java` implements module listing, quote pricing, confirmation, PER_ROLE reconciliation and period-end quantity reduction.
+- `api/src/main/java/com/dossier/api/service/entitlement/JpaConsentGate.java` reads live per-feature consent while retaining the existing FULL-pairing rule for `consent.act_for`.
+- `api/src/main/java/com/dossier/api/service/entitlement/OrgFeatureConsentService.java` owns grant/revoke events, request cooldown and organization-level overrides.
+- `api/src/main/java/com/dossier/api/web/rest/ent/MeOrgConsentResource.java` exposes the feature-consent, share and consent-request routes from the artifact/docs contract.
+- Liquibase includes `20261220040000_ent_org_module_license.xml`, `20261220050000_org_feature_consent.xml`, `20261220060000_ent_license_quote_modules.xml`, and `20261220070000_ent_consent_workflow.xml` from `master.xml`.
 
 ## Verification
 
-- `OrganizationEntitlementServiceTest` covers successful reservation, module-first refusal, personal/org separation, allowance release after step 9 and step 10, and PAST_DUE after paid-through.
-- `JpaOrgUsageLedgerTest` covers org-scoped event/counter creation, idempotent replay, and release accounting.
-- `cd api && .\\gradlew.bat test --offline --tests '*AuthorizationServiceTest'` passed (`BUILD SUCCESSFUL`). This proves the existing X1.7 order and hook-contract regression suite remains green; it does not prove 6.2 complete.
-- `cd api && .\\gradlew.bat test --offline --tests 'com.dossier.api.service.entitlement.OrganizationEntitlementServiceTest' --tests 'com.dossier.api.service.entitlement.JpaOrgUsageLedgerTest' --tests 'com.dossier.api.service.ent.authz.AuthorizationServiceTest'` passed (`BUILD SUCCESSFUL`).
-- The full API unit task ran 3,935 tests and has one failure in the existing 6.1 assignment-visibility work: `SensitiveTextCoverageTest` flags `OrgMarketingAssignmentsResource#updateVisibility` because `allowedAreas[]` is not scanned or listed for review. This is recorded as a separate privacy follow-up and is not part of the 6.2 entitlement slice.
-- Real completion still requires X5.11 module-license integration tests, X7.6 per-feature consent tests, integration tests against the Liquibase schema, tenant-isolation coverage, and X5.16 annotation coverage.
+- `cd api && gradle test` passed: **3,955 tests completed successfully**.
+- Focused module, consent, entitlement, interceptor, usage-advice, repository-contract, privacy-map, audit-coverage, architecture and settings tests passed.
+- `git diff --check` passed; the reported LF-to-CRLF messages are Git normalization warnings, not whitespace errors.
+- The focused `BillingSchemaIT` was attempted with the malformed PATH entry removed for the child process. It could not start because this machine has no valid Docker environment (`Testcontainers: Could not find a valid Docker environment`), so the new Liquibase/JPQL behavior against live MySQL remains unverified.
+- No commit or push was made.
 
-## Implementation status
+## Remaining verification boundary
 
-The first X5.6 vertical slice is now implemented locally:
-
-- `EntitlementRequest`, `EntitlementDecision`, `ReasonCode`, and `EntitlementException` provide the callable organization entitlement contract without changing the existing personal method signatures.
-- `OrganizationEntitlementService.check/require/has` composes the existing authorization service, module gate, consultant license rows, usage reservation ledger, data-share consent seam, and billing mirrors in the documented order.
-- `AuthorizationService.authorizeBeforeAssignment` and `authorizeAssignment` preserve the required reservation-before-assignment order and expose the step-9 release path.
-- `JpaOrgUsageLedger` provides org-scoped idempotent reserve/commit/release behavior against the existing `usage_event` and `usage_counter` tables.
-- The module gate uses the existing enterprise flag and fails closed if an active `ORG_MODULE` price exists without the not-yet-present X5.11 module-license source.
-
-This ticket is not resolved yet. X5.16 still has to wire feature-consuming HTTP handlers into this boundary, X7.6 still has to replace the default FULL-pairing consent source with `org_feature_consent`, and X5.11 still has to add the live module-license source. Those are explicit remaining contracts, not assumed complete by this slice.
+- The backend code path is complete and unit-tested. Live MySQL migration, tenant-isolation integration, and real HTTP smoke verification still require Docker or an available MySQL test environment.
+- X4.7 assignment data/lifecycle remains a documented dependency. The entitlement service calls the existing assignment seam and its unit tests cover the refusal/release behavior; a full assignment-backed integration run is part of the blocked integration verification.
+- No web consent UI was added in this backend ticket.
 
 ## Comments
 
 ### 2026-12-20 — Codex
 
-Confirmed the artifact finding against the current `develop2` checkout and documented the exact dependency chain.
+Confirmed the artifact finding against the `develop2` checkout and documented the dependency chain.
 
-### 2026-12-20 — Codex
+### 2026-12-21 — Codex
 
-Implemented the first organization entitlement vertical slice locally. Focused `OrganizationEntitlementServiceTest` and the existing `AuthorizationServiceTest` pass; no commit or push was made.
+Completed the module, consent, central entitlement and annotation/settlement slices locally. The full API unit suite is green. Live schema verification is blocked only by the unavailable Docker environment; no commit or push was made.
