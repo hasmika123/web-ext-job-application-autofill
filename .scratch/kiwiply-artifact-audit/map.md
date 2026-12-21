@@ -1,5 +1,22 @@
 # Kiwiply artifact audit
 
+## Source of truth and numbering guardrail
+
+- The source of truth for this audit is the Claude artifact: [Kiwiply what's left](https://claude.ai/artifact/TPu4PxDXYzG4YytM2RRuNL#org).
+- An artifact point is written without a prefix: `1.1` through `6.13`. Before starting work, read the exact card title from the artifact and record that title in the matching issue file.
+- Repository Enterprise V2 IDs such as `X6.3`, `X6.4`, `X6.5`, and `X6.6` are a separate backlog. Never treat an `X` ID as the artifact point with the same number.
+- The confirmed collision is:
+  - Artifact `6.3` = **Marketing Manager: journey tests**; repository `X6.3` = **Configure Consultant License**.
+  - Artifact `6.4` = **HR, Finance and Executive workspaces**; repository `X6.4` = **Billing & Invoices**.
+  - Artifact `6.5` = **Webhooks and reports**; repository `X6.5` = **Feature Usage**.
+  - Artifact `6.6` = **Single sign-on and audited support access**; repository `X6.6` = **StripeGateway extension**.
+- The repository-only `X6.3`–`X6.5` slice was reverted from active `develop2`; no artifact `6.3`–`6.6` completion may be claimed from that work.
+- Section `7 — Launch and operations` is intentionally out of scope and must remain ignored unless the owner explicitly changes that decision.
+
+## Working rule
+
+Every new ticket must include: `Artifact point`, the exact artifact card title, the evidence checked, and the separate repository ticket IDs used only as implementation dependencies. If the exact artifact card cannot be found, stop and verify the artifact before editing code.
+
 ## Decisions-so-far
 
 - Point 1.7 closes the extension/server AI, parsed-resume persistence, logging, and error-payload boundaries. The original-upload byte-storage boundary remains a separate product decision. Context: [ticket 07](issues/07-sensitive-data-scrubbing.md).
