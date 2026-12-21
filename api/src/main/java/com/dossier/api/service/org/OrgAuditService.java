@@ -118,6 +118,8 @@ public class OrgAuditService {
     public static final String ADMIN_ORG_RESUME = "ADMIN_ORG_RESUME";
     /** ORG-BILLING-BUILD.md step 2: an Org Admin opened the Stripe billing portal. */
     public static final String BILLING_PORTAL = "BILLING_PORTAL";
+    /** X6.4: a billing contact list was changed; contacts are configuration, not a payment action. */
+    public static final String BILLING_CONTACTS_UPDATED = "BILLING_CONTACTS_UPDATED";
     /** ORG-BILLING-BUILD.md step 3a: Stripe reported an organization invoice paid, or a payment failed / an invoice overdue (actor "stripe"). */
     public static final String BILLING_INVOICE_PAID = "BILLING_INVOICE_PAID";
     public static final String BILLING_PAYMENT_LATE = "BILLING_PAYMENT_LATE";

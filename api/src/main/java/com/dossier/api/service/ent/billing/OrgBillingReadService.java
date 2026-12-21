@@ -1,5 +1,8 @@
 package com.dossier.api.service.ent.billing;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.dossier.api.domain.ent.billing.ConsultantLicense;
 import com.dossier.api.domain.ent.billing.LicenseFeature;
 import com.dossier.api.domain.ent.billing.OrgBillingAccount;
@@ -100,7 +103,16 @@ public class OrgBillingReadService {
 
     public record PaymentMethod(String kind, String brand, String last4, Integer expMonth, Integer expYear) {}
 
-    public record Billing(String orgName, String status, boolean billingConnected, Account account, PaymentMethod paymentMethod, ContractSummary contract, String taxNote) {}
+    public record Billing(
+        String orgName,
+        String status,
+        boolean billingConnected,
+        Account account,
+        PaymentMethod paymentMethod,
+        ContractSummary contract,
+        List<String> contacts,
+        String taxNote
+    ) {}
 
     public record InvoiceRow(
         Long id,
@@ -117,7 +129,9 @@ public class OrgBillingReadService {
         boolean estimate,
         boolean overdue,
         /** Step 3a: Stripe's page to pay an open invoice (card or bank transfer); null for estimates and settled invoices. */
-        String payUrl
+        String payUrl,
+        /** Stripe-hosted PDF; null when the mirror has no PDF link. */
+        String invoicePdfUrl
     ) {}
 
     public record InvoicePage(List<InvoiceRow> rows, int page, int size, long total) {}
@@ -144,8 +158,10 @@ public class OrgBillingReadService {
     private final OrgLicenseService licenseRows;
     private final TenantModules modules;
     private final ConsultantAccess access;
+    private final ObjectMapper json;
     private Clock clock = Clock.systemUTC();
 
+    /** Spring constructor. JSON is used only for the billing-contact projection. */
     public OrgBillingReadService(
         OrganizationRepository orgs,
         OrgBillingAccountRepository accounts,
@@ -160,7 +176,8 @@ public class OrgBillingReadService {
         LicenseFeatureRepository features,
         OrgLicenseService licenseRows,
         TenantModules modules,
-        ConsultantAccess access
+        ConsultantAccess access,
+        ObjectMapper json
     ) {
         this.orgs = orgs;
         this.accounts = accounts;
@@ -176,6 +193,27 @@ public class OrgBillingReadService {
         this.licenseRows = licenseRows;
         this.modules = modules;
         this.access = access;
+        this.json = json;
+    }
+
+    /** Compatibility constructor for focused service tests that do not need the application mapper. */
+    OrgBillingReadService(
+        OrganizationRepository orgs,
+        OrgBillingAccountRepository accounts,
+        OrgSubscriptionRepository subscriptions,
+        OrgSubscriptionItemRepository items,
+        OrgInvoiceRepository invoices,
+        OrgInvoiceLineRepository lines,
+        OrgPaymentRepository payments,
+        OrgPaymentMethodRepository methods,
+        OrgContractRepository contracts,
+        ConsultantLicenseRepository licenses,
+        LicenseFeatureRepository features,
+        OrgLicenseService licenseRows,
+        TenantModules modules,
+        ConsultantAccess access
+    ) {
+        this(orgs, accounts, subscriptions, items, invoices, lines, payments, methods, contracts, licenses, features, licenseRows, modules, access, new ObjectMapper());
     }
 
     /** Tests pin the time. */
@@ -278,7 +316,7 @@ public class OrgBillingReadService {
             .or(() -> methods.findByOrgIdAndStatusOrderByDefaultMethodDescIdAsc(orgId, "ACTIVE").stream().findFirst())
             .map(OrgBillingReadService::method)
             .orElse(null);
-        return new Billing(orgName(orgId), status(account), connected(account), a, pm, contract(orgId), TAX_NOTE);
+        return new Billing(orgName(orgId), status(account), connected(account), a, pm, contract(orgId), contacts(account.orElse(null)), TAX_NOTE);
     }
 
     @Transactional(readOnly = true)
@@ -356,8 +394,33 @@ public class OrgBillingReadService {
             i.getCurrency(),
             "LOCAL".equals(i.getSource()),
             overdue,
-            "OPEN".equals(i.getStatus()) && "STRIPE".equals(i.getSource()) ? i.getHostedUrl() : null
+            "OPEN".equals(i.getStatus()) && "STRIPE".equals(i.getSource()) ? i.getHostedUrl() : null,
+            "STRIPE".equals(i.getSource()) ? i.getInvoicePdfUrl() : null
         );
+    }
+
+    /** Billing contacts are kept as a small JSON array; old accounts fall back to their billing email. */
+    List<String> contacts(OrgBillingAccount account) {
+        if (account == null) return List.of();
+        String raw = account.getBillingContactsJson();
+        if (raw != null && !raw.isBlank()) {
+            try {
+                JsonNode node = json.readTree(raw);
+                if (node != null && node.isArray()) {
+                    List<String> out = new ArrayList<>();
+                    for (JsonNode value : node) {
+                        if (!value.isTextual()) continue;
+                        String email = value.textValue().trim();
+                        if (!email.isBlank() && out.size() < 10 && out.stream().noneMatch(e -> e.equalsIgnoreCase(email))) out.add(email);
+                    }
+                    if (!out.isEmpty() || account.getBillingEmail() == null || account.getBillingEmail().isBlank()) return List.copyOf(out);
+                }
+            } catch (JsonProcessingException ignored) {
+                // A malformed legacy projection must not break the entire billing page.
+            }
+        }
+        String email = account.getBillingEmail();
+        return email == null || email.isBlank() ? List.of() : List.of(email);
     }
 
     private static long nz(Long v) {
