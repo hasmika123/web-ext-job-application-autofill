@@ -19,6 +19,9 @@ public interface OrgMemberRepository extends Repository<OrgMember, Long> {
 
     Optional<OrgMember> findByOrgIdAndId(Long orgId, Long id);
 
+    /** The support-access members projection: labels, roles and statuses only; callers must still pass the grant guard. */
+    List<OrgMember> findByOrgIdOrderByIdAsc(Long orgId);
+
     List<OrgMember> findByOrgIdAndUserIdAndStatusIn(Long orgId, Long userId, Collection<OrgMemberStatus> statuses);
 
     List<OrgMember> findByOrgIdAndInviteEmailAndStatusIn(Long orgId, String inviteEmail, Collection<OrgMemberStatus> statuses);

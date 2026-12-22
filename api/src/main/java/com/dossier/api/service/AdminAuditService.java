@@ -45,6 +45,11 @@ public class AdminAuditService {
     public static final String TARGET_SALES_INQUIRY = "SALES_INQUIRY";
     public static final String INQUIRY_UPDATE = "INQUIRY_UPDATE";
     public static final String SESSION_REVOKE = "SESSION_REVOKE";
+    public static final String EXPORT = "EXPORT";
+    public static final String TARGET_BREAK_GLASS = "BREAK_GLASS";
+    public static final String BREAK_GLASS_GRANT = "BREAK_GLASS_GRANT";
+    public static final String BREAK_GLASS_REVOKE = "BREAK_GLASS_REVOKE";
+    public static final String BREAK_GLASS_READ = "BREAK_GLASS_READ";
     public static final String TARGET_JOB_SOURCE = "JOB_SOURCE";
     public static final String JOB_SOURCE_ADD = "JOB_SOURCE_ADD";
     public static final String JOB_SOURCE_TOGGLE = "JOB_SOURCE_TOGGLE";

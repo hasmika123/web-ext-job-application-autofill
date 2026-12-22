@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Enterprise V2 X6.17: purpose-bound MFA and the short-lived support grant. -->
+    <changeSet id="20261221030000-1" author="dossier">
+        <addColumn tableName="admin_mfa_challenge">
+            <column name="purpose" type="varchar(30)" defaultValue="LOGIN">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="20261221030000-2" author="dossier">
+        <createTable tableName="break_glass_grant">
+            <column name="id" type="bigint" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="admin_login" type="varchar(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="org_id" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason" type="varchar(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="projections_json" type="varchar(1000)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="${datetimeType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="${datetimeType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revoked_at" type="${datetimeType}"/>
+        </createTable>
+        <createIndex tableName="break_glass_grant" indexName="ix_break_glass_admin_org_expiry">
+            <column name="admin_login"/>
+            <column name="org_id"/>
+            <column name="expires_at"/>
+        </createIndex>
+        <createIndex tableName="break_glass_grant" indexName="ix_break_glass_org_expiry">
+            <column name="org_id"/>
+            <column name="expires_at"/>
+        </createIndex>
+        <addForeignKeyConstraint baseTableName="break_glass_grant" baseColumnNames="org_id"
+            constraintName="fk_break_glass_org" referencedTableName="organization" referencedColumnNames="id"/>
+    </changeSet>
+
+    <changeSet id="20261221030000-3" author="dossier">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM jhi_authority WHERE name = 'support.access'</sqlCheck>
+        </preConditions>
+        <insert tableName="jhi_authority">
+            <column name="name" value="support.access"/>
+        </insert>
+    </changeSet>
+</databaseChangeLog>

@@ -19,7 +19,8 @@ public enum NotificationKind {
     BILLING("Billing", "Receipts, renewals and card problems.", true, "Needed so you never miss a payment issue."),
     SECURITY("Security", "New sign-ins and password changes.", true, "Needed to keep your account safe."),
     SYSTEM("Kiwiply news", "Product updates and the occasional announcement.", false, null),
-    ORG_INVITE_ACCEPTED("People joining your organization", "When someone you invited accepts and joins your organization.", false, null);
+    ORG_INVITE_ACCEPTED("People joining your organization", "When someone you invited accepts and joins your organization.", false, null),
+    ORG_DOMAIN("Organization domains", "When an organization's address or certificate needs attention.", true, "Needed so your organization's workspace stays reachable.");
 
     /** The kind's name before E2E-U7.0, still present in older rows. */
     public static final String LEGACY_APP_STATUS = "STATUS_FROM_MAIL";

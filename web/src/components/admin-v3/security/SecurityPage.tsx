@@ -7,25 +7,33 @@ import {
   CheckCircleIcon,
   ClockIcon,
   DashboardIcon,
+    DownloadIcon,
   EyeIcon,
   LockIcon,
   MonitorIcon,
   ShieldCheckIcon,
+    ShieldIcon,
   UserIcon,
   UsersIcon,
+    buttonVariants,
   cn,
 } from "@kiwiply/ui";
 import { DataTable, StatusChip, type Tone } from "@/components/app-v2/common";
 import {
+  AdminFilterBar,
   AdminHero,
   AdminLinkTile,
   AdminPanel,
   AdminStatTiles,
+  AdminTable,
+  type AdminColumn,
   AdminTabs,
+  LivePill,
   RoleChip,
   SampleTag,
   StatusDot,
 } from "../common";
+import { useListQuery } from "@/lib/list-query";
 // eslint-disable-next-line no-restricted-imports -- sample data stays on this page until E2E-A9.0 removes it (ADMIN-E2E-PLAN 3.5)
 import {
   BLOCKED_IPS,
@@ -51,11 +59,13 @@ const TABS = [
   { id: "roles", label: "Roles & Permissions", icon: <UserIcon /> },
   { id: "sessions", label: "Sessions", icon: <MonitorIcon /> },
   { id: "policies", label: "Policies", icon: <ShieldCheckIcon /> },
+  { id: "support", label: "Support access", icon: <ShieldIcon /> },
 ];
 
 /**
- * /admin/security (board 17 security). Everything on this page is SAMPLE data: the console has no
- * security-events API yet (the nav item says "Soon"). The tabs are static client tabs.
+ * /admin/security (board 17 security). The original overview, roles, sessions and policies remain
+ * illustrative until their own stories land. The Support access tab is live for Enterprise V2 X6.17:
+ * it reads the audited break-glass grant log and exports only grant metadata.
  */
 export default function SecurityPage() {
   const [tab, setTab] = useState("overview");
@@ -68,7 +78,7 @@ export default function SecurityPage() {
       />
       <p className="flex items-center gap-2 rounded-xl bg-v2-amber-soft px-3.5 py-2 text-[12.5px] text-v2-amber-ink">
         <SampleTag />
-        Security monitoring is coming soon. Everything below is illustrative sample data, not live events.
+        The overview tabs still contain illustrative sample data. Support access below is live and audited.
       </p>
       <AdminStatTiles
         stats={[
@@ -84,7 +94,104 @@ export default function SecurityPage() {
       {tab === "roles" && <Roles />}
       {tab === "sessions" && <Sessions />}
       {tab === "policies" && <Policies />}
+      {tab === "support" && <BreakGlassLog />}
     </div>
+  );
+}
+
+type BreakGlassStatus = "ACTIVE" | "EXPIRED" | "REVOKED";
+
+interface BreakGlassGrantLog {
+  id: number;
+  orgId: number;
+  organization: string;
+  adminLogin: string;
+  reason: string;
+  projections: string[];
+  createdAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  status: BreakGlassStatus;
+}
+
+const BREAK_GLASS_STATUS_TONE: Record<BreakGlassStatus, Tone> = { ACTIVE: "green", EXPIRED: "slate", REVOKED: "coral" };
+
+function formatUtc(iso: string | null | undefined) {
+  return iso ? `${iso.replace("T", " ").replace(/\.\d{3}Z$/, " UTC").replace("Z", " UTC")}` : "—";
+}
+
+function BreakGlassLog() {
+  const list = useListQuery<BreakGlassGrantLog>("/api/admin/security/break-glass", {
+    size: 20,
+    sort: "createdAt,desc",
+    filters: { status: undefined },
+  });
+  const params = new URLSearchParams();
+  if (list.q.trim()) params.set("actor", list.q.trim());
+  const status = Array.isArray(list.filters.status) ? list.filters.status[0] : list.filters.status;
+  if (status) params.set("status", status);
+  const exportHref = `/api/admin/security/break-glass/export${params.toString() ? `?${params.toString()}` : ""}`;
+  const columns: AdminColumn<BreakGlassGrantLog>[] = [
+    {
+      key: "adminLogin",
+      header: "Support admin",
+      primary: true,
+      render: (row) => <span className="font-semibold text-ink">{row.adminLogin}</span>,
+    },
+    {
+      key: "organization",
+      header: "Organization",
+      sub: true,
+      render: (row) => (
+        <span className="block leading-tight">
+          <span className="block truncate font-medium text-ink">{row.organization}</span>
+          <span className="block text-[12px] text-v2-muted">Org #{row.orgId}</span>
+        </span>
+      ),
+    },
+    { key: "reason", header: "Reason", render: (row) => <span className="block max-w-[22rem] truncate" title={row.reason}>{row.reason}</span> },
+    { key: "projections", header: "Projections", render: (row) => row.projections.join(", ") },
+    { key: "createdAt", header: "Granted", render: (row) => formatUtc(row.createdAt) },
+    { key: "expiresAt", header: "Expires", render: (row) => formatUtc(row.expiresAt) },
+    {
+      key: "status",
+      header: "Status",
+      render: (row) => <StatusDot status={row.status} tone={BREAK_GLASS_STATUS_TONE[row.status]} />,
+    },
+  ];
+
+  return (
+    <AdminPanel
+      title="Break-glass support access"
+      description="Live grant metadata for short-lived, reasoned support access. Tenant content is never shown here; grant, read, revoke and export actions are audited."
+      right={<LivePill />}
+    >
+      <div className="space-y-3">
+        <AdminFilterBar
+          list={list}
+          search={{ placeholder: "Search support admin", label: "Search support admin" }}
+          filters={[{ name: "status", label: "Status", options: [{ value: "ACTIVE", label: "Active" }, { value: "EXPIRED", label: "Expired" }, { value: "REVOKED", label: "Revoked" }] }]}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <a href={exportHref} download="break-glass-grants.csv" className={buttonVariants("ghost", "sm")}>
+                <DownloadIcon size={15} /> Export CSV
+              </a>
+              <a href="/admin/audit" className={buttonVariants("ghost", "sm")}>
+                View admin audit
+              </a>
+            </div>
+          }
+        />
+        <AdminTable<BreakGlassGrantLog>
+          list={list}
+          columns={columns}
+          rowKey={(row) => row.id}
+          label="Break-glass grants"
+          what="break-glass grants"
+          empty={{ title: "No support grants yet", description: "No audited break-glass grants match these filters." }}
+        />
+      </div>
+    </AdminPanel>
   );
 }
 

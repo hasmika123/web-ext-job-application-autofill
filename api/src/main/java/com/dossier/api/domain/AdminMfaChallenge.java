@@ -33,6 +33,10 @@ public class AdminMfaChallenge implements Serializable {
     @Column(name = "authorities", length = 1000)
     private String authorities;
 
+    /** LOGIN or a purpose-bound sensitive-action step-up such as BREAK_GLASS. */
+    @Column(name = "purpose", length = 30, nullable = false)
+    private String purpose = "LOGIN";
+
     /** Hash of the 6-digit code (bcrypt) — the plaintext code is only ever emailed. */
     @Column(name = "code_hash", length = 100, nullable = false)
     private String codeHash;
@@ -81,6 +85,14 @@ public class AdminMfaChallenge implements Serializable {
 
     public void setAuthorities(String authorities) {
         this.authorities = authorities;
+    }
+
+    public String getPurpose() {
+        return purpose;
+    }
+
+    public void setPurpose(String purpose) {
+        this.purpose = purpose;
     }
 
     public String getCodeHash() {

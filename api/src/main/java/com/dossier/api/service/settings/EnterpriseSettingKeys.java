@@ -50,6 +50,10 @@ public final class EnterpriseSettingKeys {
     public static final String HOSTS_TENANT_BASE_DOMAINS = "enterprise.hosts.tenant_base_domains";
     public static final String TENANT_CACHE_SECONDS = "enterprise.tenant.cache_seconds";
     public static final String TENANT_RATE_PER_MIN = "enterprise.tenant.rate_per_min";
+    /** Platform support access grant lifetime (Enterprise V2 X6.17). */
+    public static final String BREAKGLASS_MINUTES = "enterprise.breakglass.minutes";
+    /** Whether each new support grant sends the documented owner notification. */
+    public static final String BREAKGLASS_NOTIFY_OWNER = "enterprise.breakglass.notify_owner";
     public static final String DOMAINS_SUBDOMAINS_PER_DAY = "enterprise.domains.subdomains_per_day";
     public static final String DOMAINS_RECHECK_HOURS = "enterprise.domains.recheck_hours";
     public static final String DOMAINS_GRACE_HOURS_BEFORE_SUSPEND = "enterprise.domains.grace_hours_before_suspend";
@@ -257,6 +261,8 @@ public final class EnterpriseSettingKeys {
         integer(k, QUOTE_TTL_MINUTES, 15, 1, 240, Risk.MEDIUM, "Minutes a licence-change quote stays valid before it must be priced again (ORG-BILLING-BUILD.md step 1b): confirming an older quote answers 410 QUOTE_EXPIRED.");
         integer(k, TENANT_CACHE_SECONDS, 60, 0, 600, Risk.LOW, "Seconds the API remembers which tenant a hostname belongs to. 0 = no caching. A tenant, hostname or status change evicts the entry at once on that instance.");
         integer(k, TENANT_RATE_PER_MIN, 120, 10, 6000, Risk.MEDIUM, "Requests per minute per hostname and visitor IP on GET /api/public/tenant.");
+        integer(k, BREAKGLASS_MINUTES, 15, 5, 60, Risk.HIGH, "Minutes a platform support break-glass grant remains valid. Every read is allow-listed and audited; the default is 15 minutes.");
+        k.add(new Key(BREAKGLASS_NOTIFY_OWNER, Type.BOOL, "true", null, null, null, "Send the organization owner one notification when platform support opens a break-glass grant.", null, Risk.HIGH));
         k.add(new Key(JOBS_DETAIL_CAP, Type.ENUM, "MINIMAL", null, null, List.of("MINIMAL", "FULL"),
             "The most job detail the organization's pages show: MINIMAL (title, employer, location, work mode, employment type, pay, link, skills) or FULL. "
                 + "The level shown is the lower of this and what the job itself holds, so FULL shows nothing more for a job captured with the extension. An organization can override it in org_setting.",

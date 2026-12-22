@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,6 +15,8 @@ import com.dossier.api.repository.AdminMfaChallengeRepository;
 import com.dossier.api.repository.UserRepository;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -38,7 +41,7 @@ class AdminMfaServiceTest {
     }
 
     private AdminMfaService service(boolean enabled) {
-        return new AdminMfaService(repository, userRepository, encoder, mailService, enabled, 600);
+        return new AdminMfaService(repository, userRepository, encoder, mailService, enabled, 600, 300);
     }
 
     @Test
@@ -123,6 +126,29 @@ class AdminMfaServiceTest {
     void verifyUnknownTokenIsEmpty() {
         when(repository.findByMfaToken("nope")).thenReturn(Optional.empty());
         assertThat(service(true).verify("nope", "123456")).isEmpty();
+    }
+
+    @Test
+    void stepUpChallengeCannotBeUsedAsALoginChallenge() {
+        User u = new User();
+        u.setLogin("admin");
+        u.setEmail("admin@kiwiply.com");
+        when(userRepository.findOneByLogin("admin")).thenReturn(Optional.of(u));
+
+        AdminMfaService.Challenge challenge = service(false).startStepUpChallenge("admin", 1L).orElseThrow();
+        ArgumentCaptor<AdminMfaChallenge> challengeCaptor = ArgumentCaptor.forClass(AdminMfaChallenge.class);
+        verify(repository).save(challengeCaptor.capture());
+        AdminMfaChallenge stored = challengeCaptor.getValue();
+        ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
+        verify(mailService).sendEmail(eqEmail(), eq("Your Kiwiply support access code"), html.capture(), eq(false), eq(true));
+
+        Matcher code = Pattern.compile(">(\\d{6})<").matcher(html.getValue());
+        assertThat(code.find()).isTrue();
+        assertThat(stored.getPurpose()).isEqualTo("BREAK_GLASS");
+        when(repository.findByMfaToken(challenge.token())).thenReturn(Optional.of(stored));
+        assertThat(service(false).verify(challenge.token(), code.group(1))).isEmpty();
+        assertThat(service(false).verifyStepUp("wrong-admin", challenge.token(), code.group(1))).isEmpty();
+        assertThat(service(false).verifyStepUp("admin", challenge.token(), code.group(1))).isPresent();
     }
 
     private AdminMfaChallenge challenge(String code, Instant expires, int attempts) {

@@ -210,6 +210,26 @@ public class MailService {
         sendEmailSync(user.getEmail(), title, content, false, true);
     }
 
+    /** Sends a notification using the organization's published brand even when the member still uses a shared personal account. */
+    @Async
+    public void sendOrganizationNotificationEmail(User user, String orgName, TenantMailBrand brand, String kindTitle, String title, String body, String link) {
+        if (user == null || user.getEmail() == null) return;
+        Context context = new Context(Locale.ENGLISH);
+        context.setVariable(USER, user);
+        context.setVariable("name", user.getFirstName() != null && !user.getFirstName().isBlank() ? user.getFirstName() : user.getLogin());
+        context.setVariable("orgName", orgName);
+        context.setVariable("policyBase", originOf(link));
+        context.setVariable("brand", brand == null ? null : brand.brandHex());
+        context.setVariable("logoUrl", brand == null ? null : brand.logoUrl());
+        context.setVariable("theme", "enterprise");
+        context.setVariable("assetBase", jHipsterProperties.getMail().getBaseUrl() + "/email");
+        context.setVariable("kind", kindTitle);
+        context.setVariable("subject", title);
+        context.setVariable("body", body);
+        context.setVariable("link", link);
+        sendEmailSync(user.getEmail(), title, templateEngine.process("mail/notificationEnterpriseEmail", context), false, true);
+    }
+
     /**
      * Story K10.3: a plan, add-on or price is being retired (or, once the date has passed, the account moved to Free). The words are written by the retirement notice composer
      * from the copy register and arrive in the model, already in the user's language: subject, preheader, kicker, line1, line2, intro, stripTitle, stripText, paragraphs, emphasis,

@@ -17,6 +17,9 @@ import { POST as startBilling } from "./[id]/billing/start/route";
 import { GET as extensionPackage } from "./[id]/extension-package/route";
 import { POST as suspendOrg } from "./[id]/suspend/route";
 import { POST as resumeOrg } from "./[id]/resume/route";
+import { GET as activeBreakGlass, POST as grantBreakGlass, DELETE as revokeBreakGlass } from "./[id]/break-glass/route";
+import { POST as breakGlassChallenge } from "./[id]/break-glass/challenge/route";
+import { GET as breakGlassRead } from "./[id]/break-glass/read/[projection]/route";
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 const post = (url: string, body: unknown) => new Request(`http://localhost:3200${url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -137,5 +140,29 @@ describe("mutations", () => {
     const res = await provision(post("/x", { label: "acme" }), ctx({ id: "7" }));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ code: "SLUG_TAKEN", suggestion: "acme-2", error: "The address is taken" });
+  });
+});
+
+describe("break-glass support access", () => {
+  it("forwards the challenge, grant, active, revoke and allow-listed read routes", async () => {
+    serverApiFetch.mockResolvedValue(json({ id: 91, mfaToken: "token" }));
+    await breakGlassChallenge(post("/x", {}), ctx({ id: "7" }));
+    await grantBreakGlass(post("/x", { reason: "Investigate the customer-visible outage", projections: ["org-summary"], mfaToken: "token", mfaCode: "123456" }), ctx({ id: "7" }));
+    await activeBreakGlass(new Request("http://x"), ctx({ id: "7" }));
+    await revokeBreakGlass(new Request("http://x", { method: "DELETE" }), ctx({ id: "7" }));
+    await breakGlassRead(new Request("http://x"), ctx({ id: "7", projection: "org-summary" }));
+
+    expect(serverApiFetch.mock.calls.map((call) => `${(call[1] as RequestInit | undefined)?.method ?? "GET"} ${call[0]}`)).toEqual([
+      "POST /api/admin/orgs/7/break-glass/challenge",
+      "POST /api/admin/orgs/7/break-glass",
+      "GET /api/admin/orgs/7/break-glass",
+      "DELETE /api/admin/orgs/7/break-glass",
+      "GET /api/admin/orgs/7/break-glass/read/org-summary",
+    ]);
+  });
+
+  it("rejects an unsupported projection before reaching the API", async () => {
+    expect((await breakGlassRead(new Request("http://x"), ctx({ id: "7", projection: "resume-text" }))).status).toBe(404);
+    expect(serverApiFetch).not.toHaveBeenCalled();
   });
 });

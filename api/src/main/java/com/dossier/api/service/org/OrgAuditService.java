@@ -122,6 +122,10 @@ public class OrgAuditService {
     public static final String ADMIN_BILLING_START = "ADMIN_BILLING_START";
     public static final String ADMIN_ORG_SUSPEND = "ADMIN_ORG_SUSPEND";
     public static final String ADMIN_ORG_RESUME = "ADMIN_ORG_RESUME";
+    /** Platform support access (Enterprise V2 X6.17): every grant, read projection and revoke is HIGH. */
+    public static final String ADMIN_BREAK_GLASS_GRANT = "ADMIN_BREAK_GLASS_GRANT";
+    public static final String ADMIN_BREAK_GLASS_REVOKE = "ADMIN_BREAK_GLASS_REVOKE";
+    public static final String ADMIN_BREAK_GLASS_READ = "ADMIN_BREAK_GLASS_READ";
     /** ORG-BILLING-BUILD.md step 2: an Org Admin opened the Stripe billing portal. */
     public static final String BILLING_PORTAL = "BILLING_PORTAL";
     /** ORG-BILLING-BUILD.md step 3a: Stripe reported an organization invoice paid, or a payment failed / an invoice overdue (actor "stripe"). */

@@ -8,6 +8,7 @@ import type { HistoryLoader } from "../common";
 import LabelField, { useLabelCheck } from "./LabelField";
 import OrgBillingPanel from "./OrgBillingPanel";
 import OrgExtensionPanel from "./OrgExtensionPanel";
+import BreakGlassAccessPanel from "./BreakGlassAccessPanel";
 import { SheetFrame } from "../common/ReasonSheet";
 import TempPasswordDialog from "@/components/ent/shared/TempPasswordDialog";
 import { adminFetch, type AdminOutcome } from "@/lib/admin-client";
@@ -168,6 +169,8 @@ function Inner({ initial, id }: { initial: OrgDetail | null; id: number }) {
           { label: "Config version", value: String(org.configVersion), icon: <BuildingIcon size={26} />, tone: "slate" },
         ]}
       />
+
+      <BreakGlassAccessPanel orgId={id} orgName={org.name} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <AdminPanel title="Enterprise" description="Whether this organization address serves the organization workspace.">
