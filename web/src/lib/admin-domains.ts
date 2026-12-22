@@ -14,6 +14,7 @@ export interface AdminDomainRow {
   lastAskAt: string | null;
   failingSince: string | null;
   attention: boolean;
+  googleOriginRegistered: boolean;
 }
 
 export interface AdminDomainPage {

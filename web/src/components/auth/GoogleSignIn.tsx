@@ -30,6 +30,12 @@ declare global {
 let gisInitialized = false;
 let activeHandler: ((resp: { credential?: string }) => void) | null = null;
 
+export type GoogleSignInError = {
+  status: number;
+  code?: string;
+  message: string;
+};
+
 /** Only a same-site relative path is allowed as a post-login redirect (no open redirects). */
 function safeNext(next?: string): string | null {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
@@ -43,12 +49,26 @@ function safeNext(next?: string): string | null {
  * honoring `?next`. When no client id is configured this falls back to a disabled stub so
  * the layout (with its "or" divider) still reads correctly.
  */
-export default function GoogleSignIn({ next, variant = "default" }: { next?: string; variant?: "default" | "tile" }) {
+export default function GoogleSignIn({
+  next,
+  variant = "default",
+  onError,
+}: {
+  next?: string;
+  variant?: "default" | "tile" | "tenant";
+  onError?: (error: GoogleSignInError) => void;
+}) {
   const router = useRouter();
   const toast = useToast();
-  const tile = variant === "tile";
+  const branded = variant === "tile" || variant === "tenant";
+  const tenant = variant === "tenant";
   const ref = useRef<HTMLDivElement>(null);
+  const onErrorRef = useRef(onError);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    onErrorRef.current = onError;
+  }, [onError]);
 
   useEffect(() => {
     if (!CLIENT_ID || !ref.current) return;
@@ -67,18 +87,25 @@ export default function GoogleSignIn({ next, variant = "default" }: { next?: str
           });
           if (cancelled) return;
           if (!r.ok) {
-            const d = await r.json().catch(() => ({}));
-            const msg = d.error ?? "Google sign-in failed. Please try again.";
-            if (tile) toast({ title: msg, variant: "error" });
-            else setError(msg);
+            const d = (await r.json().catch(() => ({}))) as { code?: unknown; error?: unknown };
+            const failure: GoogleSignInError = {
+              status: r.status,
+              code: typeof d.code === "string" ? d.code : undefined,
+              message: typeof d.error === "string" ? d.error : "Google sign-in failed. Please try again.",
+            };
+            if (onErrorRef.current) onErrorRef.current(failure);
+            else if (branded) toast({ title: failure.message, variant: "error" });
+            else setError(failure.message);
             return;
           }
-          router.push(safeNext(next) ?? "/dashboard");
+          router.push(safeNext(next) ?? (tenant ? "/" : "/dashboard"));
           router.refresh();
         } catch {
           if (!cancelled) {
-            if (tile) toast({ title: "Network error during sign-in.", variant: "error" });
-            else setError("Network error during sign-in.");
+            const failure: GoogleSignInError = { status: 0, message: "Network error during sign-in." };
+            if (onErrorRef.current) onErrorRef.current(failure);
+            else if (branded) toast({ title: failure.message, variant: "error" });
+            else setError(failure.message);
           }
         }
       })();
@@ -94,7 +121,7 @@ export default function GoogleSignIn({ next, variant = "default" }: { next?: str
         gisInitialized = true;
       }
       host.innerHTML = "";
-      window.google.accounts.id.renderButton(host, { theme: "outline", size: "large", text: "continue_with", shape: "pill", width: tile ? 240 : 360 });
+      window.google.accounts.id.renderButton(host, { theme: "outline", size: "large", text: "continue_with", shape: "pill", width: variant === "tile" ? 240 : 360 });
     };
 
     if (window.google) {
@@ -114,33 +141,34 @@ export default function GoogleSignIn({ next, variant = "default" }: { next?: str
     return () => {
       cancelled = true;
     };
-  }, [next, router, tile, toast]);
+  }, [next, router, branded, tenant, toast, variant]);
 
   // Board look: an outlined "Google" tile in the three-up social row. Google only issues the ID
   // token through its own rendered button, so that official button is laid (invisible, scaled to
   // cover the tile) over our styled tile and receives the real click.
-  if (tile) {
-    const tileClass =
-      "relative h-12 overflow-hidden rounded-[12px] border border-line bg-paper shadow-[0_2px_8px_rgba(27,31,94,0.05)] " +
-      "transition-colors hover:bg-paper-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent";
+  if (branded) {
+    const tileClass = tenant
+      ? "relative h-[50px] w-full overflow-hidden rounded-xl border border-[var(--brand-border)] bg-white/70 shadow-[0_2px_8px_rgba(27,31,94,0.05)] transition-colors hover:bg-white focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--brand-solid)]"
+      : "relative h-12 overflow-hidden rounded-[12px] border border-line bg-paper shadow-[0_2px_8px_rgba(27,31,94,0.05)] transition-colors hover:bg-paper-2 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent";
+    const label = tenant ? "Continue with Google" : "Google";
     const face = (
       <span
         aria-hidden
         className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 text-[14px] font-semibold text-v2-navy sm:text-[15px]"
       >
-        <GoogleIcon size={20} /> Google
+        <GoogleIcon size={20} /> {label}
       </span>
     );
     if (!CLIENT_ID) {
       return (
-        <button type="button" disabled title="Coming soon" className={cn(tileClass, "w-full cursor-not-allowed opacity-70")}>
+        <button type="button" disabled title="Coming soon" aria-label={`${label} (coming soon)`} data-sso="google" className={cn(tileClass, "cursor-not-allowed opacity-70")}>
           {face}
-          <span className="sr-only">Continue with Google (coming soon)</span>
+          <span className="sr-only">{label} (coming soon)</span>
         </button>
       );
     }
     return (
-      <div className={tileClass}>
+      <div role="group" aria-label={label} data-sso="google" className={tileClass}>
         {face}
         <div ref={ref} className="absolute inset-0 flex origin-center scale-[1.3] items-center justify-center opacity-[0.02]" />
       </div>

@@ -20,6 +20,10 @@ export interface OrgSecurity {
   twoStepRequired: boolean;
   /** How many days a browser can skip the code (the platform's setting, read-only here; 0 = never). */
   twoStepRememberDays: number;
+  /** X3.7: organization opt-in; the API still requires a registered tenant origin before the button appears. */
+  googleSignIn: boolean;
+  /** X3.7: platform-admin registration state for the current/primary tenant host. */
+  googleOriginRegistered: boolean;
 }
 export interface OrgSettings {
   general: OrgGeneral;
@@ -60,6 +64,8 @@ export function parseSettings(json: unknown): OrgSettings | null {
       reasonMinChars: num(s.reasonMinChars) ?? 10,
       twoStepRequired: s.twoStepRequired === true,
       twoStepRememberDays: num(s.twoStepRememberDays) ?? 0,
+      googleSignIn: s.googleSignIn === true,
+      googleOriginRegistered: s.googleOriginRegistered === true,
     },
     locales: Array.isArray(json.locales) ? json.locales.filter((x): x is string => typeof x === "string") : ["en"],
   };
@@ -106,7 +112,7 @@ async function put(orgId: number | string, section: "general" | "security", body
 export const saveGeneral = (orgId: number | string, body: Partial<Pick<OrgGeneral, "displayName" | "timeZone" | "locale">> & { contactEmail?: string | null }) => put(orgId, "general", body);
 
 /** `null` puts a value back to the platform behaviour. A reason is required by the API whenever something changes. */
-export const saveSecurity = (orgId: number | string, body: { sessionTimeoutMinutes?: number | null; passwordMinLength?: number | null; twoStepRequired?: boolean; reason: string }) => put(orgId, "security", body);
+export const saveSecurity = (orgId: number | string, body: { sessionTimeoutMinutes?: number | null; passwordMinLength?: number | null; twoStepRequired?: boolean; googleSignIn?: boolean; reason: string }) => put(orgId, "security", body);
 
 /** The audit-log CSV link (the filters of the page, no paging). */
 export function auditExportHref(orgId: number | string, q: { action: string; from: string; to: string }): string {

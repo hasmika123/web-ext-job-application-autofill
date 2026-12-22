@@ -37,6 +37,7 @@ export default function GeneralSecuritySettings({ orgId, section }: { orgId: num
   const [timeout, setTimeoutText] = useState("");
   const [minLen, setMinLen] = useState("");
   const [twoStep, setTwoStep] = useState(false);
+  const [googleSignIn, setGoogleSignIn] = useState(false);
   const [reason, setReason] = useState("");
   const [securityError, setSecurityError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -51,6 +52,7 @@ export default function GeneralSecuritySettings({ orgId, section }: { orgId: num
     setTimeoutText(s.security.sessionTimeoutMinutes === null ? "" : String(s.security.sessionTimeoutMinutes));
     setMinLen(s.security.passwordMinLength === null ? "" : String(s.security.passwordMinLength));
     setTwoStep(s.security.twoStepRequired);
+    setGoogleSignIn(s.security.googleSignIn);
     setReason("");
   }, []);
 
@@ -115,8 +117,9 @@ export default function GeneralSecuritySettings({ orgId, section }: { orgId: num
   };
   const tOut = parsed(timeout);
   const mOut = parsed(minLen);
-  const securityChanged = tOut !== "bad" && mOut !== "bad" && (tOut !== data.security.sessionTimeoutMinutes || mOut !== data.security.passwordMinLength || twoStep !== data.security.twoStepRequired);
+  const securityChanged = tOut !== "bad" && mOut !== "bad" && (tOut !== data.security.sessionTimeoutMinutes || mOut !== data.security.passwordMinLength || twoStep !== data.security.twoStepRequired || googleSignIn !== data.security.googleSignIn);
   const twoStepChanged = twoStep !== data.security.twoStepRequired;
+  const googleSignInChanged = googleSignIn !== data.security.googleSignIn;
   const rememberDays = data.security.twoStepRememberDays;
   const reasonOk = reason.trim().length >= data.security.reasonMinChars;
 
@@ -135,6 +138,7 @@ export default function GeneralSecuritySettings({ orgId, section }: { orgId: num
       sessionTimeoutMinutes: tOut === "bad" ? null : tOut,
       passwordMinLength: mOut === "bad" ? null : mOut,
       ...(twoStepChanged ? { twoStepRequired: twoStep } : {}),
+      ...(googleSignInChanged ? { googleSignIn } : {}),
       reason: reason.trim(),
     });
     setSavingSecurity(false);
@@ -203,6 +207,15 @@ export default function GeneralSecuritySettings({ orgId, section }: { orgId: num
             } Anyone without an email address on their account can't sign in until one is added.`}
           />
         </div>
+        <div className="mt-4" data-google-sign-in>
+          <Switch
+            checked={googleSignIn}
+            disabled={!data.security.googleOriginRegistered && !googleSignIn}
+            onCheckedChange={setGoogleSignIn}
+            label="Allow Google sign-in"
+            description={data.security.googleOriginRegistered ? "People can use Google on this registered tenant origin when this is on." : "Ask Kiwiply to register this tenant address as an authorized Google origin before turning this on."}
+          />
+        </div>
         <div className="mt-4">
           <Field label="Reason for the change" required hint={`At least ${data.security.reasonMinChars} characters. It is kept in your audit log.`}>
             <Textarea rows={2} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
@@ -243,6 +256,11 @@ export default function GeneralSecuritySettings({ orgId, section }: { orgId: num
               {twoStep
                 ? "Two-step sign-in turns on: from their next sign-in, everyone needs the code we email them, and signing in from the main site no longer opens your organization."
                 : "Two-step sign-in turns off: a password alone signs people in again, and browsers remembered for the code are no longer asked."}
+            </p>
+          ) : null}
+          {googleSignInChanged ? (
+            <p className="mt-2" data-confirm-google-sign-in>
+              {googleSignIn ? "Google sign-in turns on for this organization once a registered tenant origin is present." : "Google sign-in turns off for this organization on its tenant hosts."}
             </p>
           ) : null}
           <p className="mt-2">People signed in now keep their session until it next renews. This change is recorded in your audit log with your reason.</p>

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 
-import { tenantThemeVars } from "@kiwiply/ui";
+import { ToastProvider, tenantThemeVars } from "@kiwiply/ui";
 import TenantThemeProvider from "@/components/ent/TenantThemeProvider";
 import { MOCK_TENANTS } from "../../../../scripts/mock-tenants.mjs";
 import BrandedLogin, { chipLabels, safeNext } from "./BrandedLogin";
@@ -20,16 +20,18 @@ function Page({ t }: { t: MockTenant }) {
   const b = t.branding;
   return (
     <TenantThemeProvider primary={b.primary as string} secondary={b.secondary as string}>
-      <BrandedLogin
-        name={t.displayName}
-        logoUrl={b.logoUrl as string | null}
-        welcomeTitle={b.welcomeTitle as string | null}
-        welcomeMessage={b.welcomeMessage as string | null}
-        supportEmail={b.supportEmail as string | null}
-        featureChips={b.featureChips as string[] | null}
-        microsoft={t.login.microsoft === true}
-        google={t.login.google === true}
-      />
+      <ToastProvider>
+        <BrandedLogin
+          name={t.displayName}
+          logoUrl={b.logoUrl as string | null}
+          welcomeTitle={b.welcomeTitle as string | null}
+          welcomeMessage={b.welcomeMessage as string | null}
+          supportEmail={b.supportEmail as string | null}
+          featureChips={b.featureChips as string[] | null}
+          microsoft={t.login.microsoft === true}
+          google={t.login.google === true}
+        />
+      </ToastProvider>
     </TenantThemeProvider>
   );
 }
@@ -68,7 +70,7 @@ describe("BrandedLogin: everything comes from the host's published branding", ()
     expect(screen.getByText("Find your next role with us.")).toBeTruthy();
     expect(container.querySelector('[data-logo-slot="logo"] [data-tenant-logo="wordmark"]')?.textContent).toBe("Beta Talent");
     expect(container.querySelector("img[src*='tenant-assets']")).toBeNull();
-    expect(screen.getByText("Continue with Google")).toBeTruthy();
+    expect(container.querySelector('[data-sso="google"]')?.getAttribute("aria-label")).toBe("Continue with Google");
     expect(screen.queryByText("Continue with Microsoft")).toBeNull();
     expect(screen.getByText("Contact IT support").getAttribute("href")).toBe("/support");
     expect(container.querySelector("style")?.textContent).toContain("--brand-600:#b4531a");
@@ -100,9 +102,13 @@ describe("BrandedLogin: everything comes from the host's published branding", ()
     expect(container.querySelector("[data-sso]")).toBeNull();
     expect(screen.queryByRole("separator")).toBeNull();
     cleanup();
-    render(<BrandedLogin name="Gamma" google microsoft />);
-    expect(screen.getByText("Continue with Google").getAttribute("href")).toBe("/sso/google");
-    expect(screen.getByText("Continue with Microsoft").getAttribute("href")).toBe("/sso/microsoft");
+    const { container: socialContainer } = render(
+      <ToastProvider>
+        <BrandedLogin name="Gamma" google microsoft />
+      </ToastProvider>,
+    );
+    expect(socialContainer.querySelector('[data-sso="google"]')?.getAttribute("aria-label")).toBe("Continue with Google");
+    expect(socialContainer.querySelector('[data-sso="microsoft"]')?.getAttribute("href")).toBe("/sso/microsoft");
     expect(screen.getByRole("separator")).toBeTruthy();
   });
 

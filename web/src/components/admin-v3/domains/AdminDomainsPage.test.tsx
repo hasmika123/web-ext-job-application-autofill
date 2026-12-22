@@ -6,8 +6,8 @@ import AdminDomainsPage from "./AdminDomainsPage";
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a> }));
 
 const rows = [
-  { id: 9, orgId: 3, orgName: "Beta Staffing", hostname: "jobs.beta.com", kind: "CUSTOM", status: "SUSPENDED", primary: false, certState: "FAILED", lastCheckResult: "CNAME_MISSING", lastCheckAt: "2026-11-14T09:00:00Z", lastAskAt: null, failingSince: "2026-11-10T09:00:00Z", attention: true },
-  { id: 4, orgId: 2, orgName: "Acme", hostname: "acme.kiwiply.com", kind: "SUBDOMAIN", status: "ACTIVE", primary: true, certState: "NONE", lastCheckResult: null, lastCheckAt: null, lastAskAt: null, failingSince: null, attention: false },
+  { id: 9, orgId: 3, orgName: "Beta Staffing", hostname: "jobs.beta.com", kind: "CUSTOM", status: "SUSPENDED", primary: false, certState: "FAILED", lastCheckResult: "CNAME_MISSING", lastCheckAt: "2026-11-14T09:00:00Z", lastAskAt: null, failingSince: "2026-11-10T09:00:00Z", attention: true, googleOriginRegistered: false },
+  { id: 4, orgId: 2, orgName: "Acme", hostname: "acme.kiwiply.com", kind: "SUBDOMAIN", status: "ACTIVE", primary: true, certState: "NONE", lastCheckResult: null, lastCheckAt: null, lastAskAt: null, failingSince: null, attention: false, googleOriginRegistered: true },
 ];
 
 let calls: { url: string; method: string }[];
@@ -51,5 +51,18 @@ describe("Admin Domains", () => {
     fireEvent.change(screen.getByLabelText("Search domains"), { target: { value: "beta" } });
     await settle();
     expect(calls.some((c) => c.url.includes("/api/admin/domains?") && c.url.includes("q=beta"))).toBe(true);
+  });
+
+  it("requires an audited reason before changing a Google origin", async () => {
+    render(<AdminDomainsPage />);
+    await settle();
+    fireEvent.click(document.querySelector("[data-admin-domain-google-origin='9']")!);
+    expect(screen.getByText("Register jobs.beta.com for Google sign-in?")).toBeTruthy();
+    const reason = screen.getByLabelText("Reason (required)");
+    fireEvent.change(reason, { target: { value: "Customer requested Google sign-in" } });
+    fireEvent.click(screen.getByRole("button", { name: "Register origin" }));
+    await settle();
+    const call = calls.find((c) => c.method === "POST" && c.url.endsWith("/api/admin/domains/9/google-origin"));
+    expect(call).toBeTruthy();
   });
 });

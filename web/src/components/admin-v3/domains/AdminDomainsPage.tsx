@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Input, Select } from "@kiwiply/ui";
-import { AdminHero, AdminPanel, StatusDot } from "../common";
+import { AdminHero, AdminPanel, ReasonSheet, StatusDot, type ReasonSpec } from "../common";
 import { adminFetch } from "@/lib/admin-client";
 import { DOMAIN_STATUSES, type AdminDomainPage, type AdminDomainRow, type AdminRechecked } from "@/lib/admin-domains";
 
@@ -22,6 +22,7 @@ export default function AdminDomainsPage() {
   const [page, setPage] = useState<AdminDomainPage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [reason, setReason] = useState<ReasonSpec | null>(null);
 
   const load = useCallback(async () => {
     const qs = new URLSearchParams();
@@ -44,6 +45,26 @@ export default function AdminDomainsPage() {
     setBusy(null);
     if (!res.ok) return setError(res.error);
     void load();
+  }
+
+  function toggleGoogleOrigin(r: AdminDomainRow) {
+    const registered = !r.googleOriginRegistered;
+    setReason({
+      title: registered ? `Register ${r.hostname} for Google sign-in?` : `Withdraw Google sign-in from ${r.hostname}?`,
+      body: registered
+        ? "This allows the organization to opt into Google sign-in on this host after its Google OAuth origin has been registered in the Google console."
+        : "The Google sign-in option will disappear for this host after the organization’s next public-tenant refresh.",
+      confirmLabel: registered ? "Register origin" : "Withdraw origin",
+      tone: registered ? "primary" : "danger",
+      placeholder: registered ? "e.g. Customer requested Google sign-in for the verified domain" : "e.g. Customer disabled Google sign-in",
+      run: async (why) => {
+        const res = await adminFetch<void>("POST", `/domains/${r.id}/google-origin`, { registered, reason: why });
+        if (!res.ok) return res;
+        setReason(null);
+        void load();
+        return { ok: true };
+      },
+    });
   }
 
   return (
@@ -78,6 +99,7 @@ export default function AdminDomainsPage() {
                   <th scope="col" className="py-2 pr-3">Organization</th>
                   <th scope="col" className="py-2 pr-3">Status</th>
                   <th scope="col" className="py-2 pr-3">Certificate</th>
+                  <th scope="col" className="py-2 pr-3">Google origin</th>
                   <th scope="col" className="py-2 pr-3">Last check</th>
                   <th scope="col" className="py-2 pr-3">
                     <span className="sr-only">Actions</span>
@@ -105,6 +127,13 @@ export default function AdminDomainsPage() {
                     </td>
                     <td className="py-2 pr-3">{r.kind === "CUSTOM" ? r.certState.charAt(0) + r.certState.slice(1).toLowerCase() : "-"}</td>
                     <td className="py-2 pr-3">
+                      {r.status !== "REMOVED" ? (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => toggleGoogleOrigin(r)} data-admin-domain-google-origin={r.id}>
+                          {r.googleOriginRegistered ? "Registered" : "Register"}
+                        </Button>
+                      ) : "-"}
+                    </td>
+                    <td className="py-2 pr-3">
                       <span className="block">{r.lastCheckResult ?? "-"}</span>
                       <span className="text-[12px] text-v2-muted">{when(r.lastCheckAt)}</span>
                     </td>
@@ -122,6 +151,7 @@ export default function AdminDomainsPage() {
           </div>
         )}
       </AdminPanel>
+      <ReasonSheet spec={reason} onClose={() => setReason(null)} />
     </div>
   );
 }

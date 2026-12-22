@@ -157,6 +157,33 @@ describe("Organization Settings: Security", () => {
     expect(document.querySelector("[data-two-step]")?.textContent).toContain("asked every time");
   });
 
+  it("keeps Google sign-in disabled until the tenant origin is registered, then saves the audited opt-in", async () => {
+    await mount();
+    const google = screen.getByRole("switch", { name: /Allow Google sign-in/ }) as HTMLButtonElement;
+    expect(google.disabled).toBe(true);
+    expect(document.querySelector("[data-google-sign-in]")?.textContent).toContain("Ask Kiwiply to register");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = init.method ?? "GET";
+        calls.push({ method, url, body: init.body ? JSON.parse(String(init.body)) : undefined });
+        const body = method === "PUT" ? settings({ security: { ...settings().security, googleSignIn: true, googleOriginRegistered: true } }) : settings({ security: { ...settings().security, googleOriginRegistered: true } });
+        return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+      }),
+    );
+    cleanup();
+    await mount();
+    const registered = screen.getByRole("switch", { name: /Allow Google sign-in/ });
+    expect((registered as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(registered);
+    fireEvent.change(screen.getByRole("textbox", { name: /Reason for the change/ }), { target: { value: "Customer security questionnaire" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review and save" }));
+    fireEvent.click(document.querySelector("[data-confirm-security]") as HTMLElement);
+    await flush();
+    expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ googleSignIn: true, reason: "Customer security questionnaire" });
+  });
+
   it("an empty field means the platform default (null on the wire)", async () => {
     putBody = settings({ security: { ...settings().security, passwordMinLength: 10 } });
     await mount();

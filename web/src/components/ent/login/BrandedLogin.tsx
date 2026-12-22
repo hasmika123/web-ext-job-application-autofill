@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertIcon,
@@ -8,7 +8,6 @@ import {
   ArrowRightIcon,
   EyeIcon,
   EyeOffIcon,
-  GoogleIcon,
   ImageIcon,
   LockIcon,
   MailIcon,
@@ -20,6 +19,7 @@ import {
 import TenantLogo from "@/components/ent/login/TenantLogo";
 import { LoginBackdrop } from "@/components/ent/login/AuthBackdrop";
 import PolicyLinks, { type PolicyLinkItem } from "@/components/ent/policy/PolicyLinks";
+import GoogleSignIn, { type GoogleSignInError } from "@/components/auth/GoogleSignIn";
 import { safeReturnTo } from "@/lib/tenant-urls";
 
 /**
@@ -206,6 +206,12 @@ export default function BrandedLogin({ name, logoUrl, welcomeTitle, welcomeMessa
     setTimeout(() => emailRef.current?.focus(), 0);
   }
 
+  const onGoogleError = useCallback((failure: GoogleSignInError) => {
+    if (failure.code === "NOT_A_MEMBER") return setView("notMember");
+    if (failure.status === 0 || failure.status >= 500) return setView("unavailable");
+    setError(failure.message);
+  }, []);
+
   const title = welcomeTitle?.trim() || DEFAULT_TITLE;
   const subtitle = welcomeMessage?.trim() || DEFAULT_MESSAGE;
   const social = google || microsoft;
@@ -349,10 +355,7 @@ export default function BrandedLogin({ name, logoUrl, welcomeTitle, welcomeMessa
                     </div>
                     <div className={cn("grid gap-3", google && microsoft ? "sm:grid-cols-2" : "grid-cols-1")}>
                       {google && (
-                        <a href="/sso/google" data-sso="google" className={SOCIAL}>
-                          <GoogleIcon size={22} />
-                          Continue with Google
-                        </a>
+                        <GoogleSignIn next={next} variant="tenant" onError={onGoogleError} />
                       )}
                       {microsoft && (
                         <a href="/sso/microsoft" data-sso="microsoft" className={SOCIAL}>

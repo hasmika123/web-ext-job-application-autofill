@@ -39,6 +39,9 @@ export async function POST(request: Request) {
   if (res.status === 503) {
     return Response.json({ error: "Google sign-in isn't enabled yet." }, { status: 503 });
   }
+  if (res.status === 404) {
+    return Response.json({ error: "Google sign-in isn't enabled on this workspace.", code: "GOOGLE_NOT_ENABLED" }, { status: 404 });
+  }
   if (await isNotAMember(res)) {
     return Response.json({ error: NOT_A_MEMBER_MESSAGE, code: "NOT_A_MEMBER" }, { status: 403 });
   }
