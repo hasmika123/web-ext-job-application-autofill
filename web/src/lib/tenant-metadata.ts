@@ -11,7 +11,9 @@ const BLANK_ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 export function tenantMetadata(tenant: { displayName: string; branding?: { faviconUrl?: string | null; logoUrl?: string | null } | null }): Metadata {
   const icon = tenant.branding?.faviconUrl || tenant.branding?.logoUrl || null;
   return {
-    title: { template: `%s · ${tenant.displayName}`, default: tenant.displayName },
+    // `default` is used by child pages; `absolute` prevents the root tenant page
+    // from inheriting the platform layout's `Kiwiply | %s` template.
+    title: { template: `%s · ${tenant.displayName}`, default: tenant.displayName, absolute: tenant.displayName },
     applicationName: tenant.displayName,
     robots: { index: false, follow: false },
     icons: icon ? { icon, apple: icon } : { icon: BLANK_ICON },

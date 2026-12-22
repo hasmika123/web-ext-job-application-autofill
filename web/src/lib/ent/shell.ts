@@ -156,8 +156,9 @@ export interface SearchHit {
 }
 
 /**
- * The search box's results. Until the search API exists (people, applications, jobs, clients: a later story) the box only knows
- * the PAGES this member's menus list, across all of their workspaces. Prefix matches rank first, then word-prefix, then contains.
+ * The page portion of the search box's results. Record results are coordinated
+ * by `global-search.ts`; this helper remains pure and only searches the member's
+ * permission-filtered menus across all of their workspaces.
  */
 export function searchPages(me: MeTenant, query: string, limit = 8): SearchHit[] {
   const q = query.trim().toLowerCase();
