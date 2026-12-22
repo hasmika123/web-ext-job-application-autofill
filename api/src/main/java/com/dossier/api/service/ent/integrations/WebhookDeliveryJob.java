@@ -38,6 +38,7 @@ public class WebhookDeliveryJob {
     private OrgMemberRepository members;
     private NotificationService notifications;
 
+    @Autowired
     public WebhookDeliveryJob(JobLeaseService leases, OrganizationRepository organizations, OrgWebhookDeliveryRepository deliveries, OrgWebhookService webhooks, WebhookDeliverySender sender) {
         this(leases, organizations, deliveries, webhooks, sender, Clock.systemUTC());
     }

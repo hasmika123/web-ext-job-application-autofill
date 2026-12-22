@@ -13,9 +13,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Fans out an allow-listed, redacted event into one durable delivery row per matching active webhook. */
@@ -27,6 +29,7 @@ public class WebhookDispatcher {
     private final ObjectMapper json;
     private final Clock clock;
 
+    @Autowired
     public WebhookDispatcher(OrgWebhookRepository webhooks, OrgWebhookDeliveryRepository deliveries, ObjectMapper json) {
         this(webhooks, deliveries, json, Clock.systemUTC());
     }
@@ -39,7 +42,7 @@ public class WebhookDispatcher {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void on(OrgDomainEvent event) {
         if (event == null || event.orgId() == null || !WebhookEvents.ALLOWED.contains(event.type())) return;
         String eventId = UUID.randomUUID().toString();

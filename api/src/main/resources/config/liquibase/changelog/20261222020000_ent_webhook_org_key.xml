@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Repair an org_webhook table created before strict MySQL required the composite parent key. -->
+    <changeSet id="ent-ops-guard-org-webhook-org-id" author="enterprise" runInTransaction="false">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="org_webhook"/>
+            <sqlCheck expectedResult="0"><![CDATA[
+                SELECT COUNT(*)
+                FROM (
+                    SELECT index_name
+                    FROM information_schema.statistics
+                    WHERE table_schema = DATABASE()
+                      AND table_name = 'org_webhook'
+                      AND non_unique = 0
+                      AND index_name <> 'PRIMARY'
+                    GROUP BY index_name
+                    HAVING GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') = 'org_id,id'
+                ) AS matching_keys
+            ]]></sqlCheck>
+        </preConditions>
+        <addUniqueConstraint tableName="org_webhook" columnNames="org_id, id" constraintName="uk_org_webhook_org_id"/>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +26,7 @@ public class ReportScheduleJob {
     private final OrganizationRepository organizations;
     private final Clock clock;
 
+    @Autowired
     public ReportScheduleJob(JobLeaseService leases, ReportLibraryService reports, OrganizationRepository organizations) {
         this(leases, reports, organizations, Clock.systemUTC());
     }

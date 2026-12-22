@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -52,6 +53,7 @@ public class OrgWebhookService {
     private final SecureRandom random = new SecureRandom();
     private final Clock clock;
 
+    @Autowired
     public OrgWebhookService(OrgWebhookRepository webhooks, OrgWebhookDeliveryRepository deliveries, WebhookUrlGuard urls, SecretBox secrets, ObjectMapper json, OrgAuditService audit, WebhookDeliverySender sender) {
         this(webhooks, deliveries, urls, secrets, json, audit, sender, Clock.systemUTC());
     }

@@ -31,6 +31,8 @@
     </changeSet>
 
     <changeSet id="ent-6-5-org-webhooks" author="codex" runInTransaction="false">
+        <!-- The original checksum is retained so databases that already ran this changeset remain valid after the strict-MySQL key repair. -->
+        <validCheckSum>9:3c75f9eb32684124228bb1a9913254dc</validCheckSum>
         <preConditions onFail="MARK_RAN"><not><tableExists tableName="org_webhook"/></not></preConditions>
         <createTable tableName="org_webhook">
             <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>
@@ -52,6 +54,7 @@
         <addForeignKeyConstraint baseTableName="org_webhook" baseColumnNames="org_id" constraintName="fk_org_webhook_org" referencedTableName="organization" referencedColumnNames="id"/>
         <addForeignKeyConstraint baseTableName="org_webhook" baseColumnNames="org_id, created_by_member_id" constraintName="fk_org_webhook_creator" referencedTableName="org_member" referencedColumnNames="org_id, id"/>
         <addUniqueConstraint tableName="org_webhook" columnNames="active_key" constraintName="uk_org_webhook_active_key"/>
+        <addUniqueConstraint tableName="org_webhook" columnNames="org_id, id" constraintName="uk_org_webhook_org_id"/>
         <createIndex tableName="org_webhook" indexName="ix_org_webhook_status"><column name="org_id"/><column name="status"/></createIndex>
         <createTable tableName="org_webhook_delivery">
             <column name="id" type="bigint" autoIncrement="true"><constraints primaryKey="true" nullable="false"/></column>

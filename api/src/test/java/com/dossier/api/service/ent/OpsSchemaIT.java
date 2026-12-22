@@ -144,6 +144,26 @@ class OpsSchemaIT {
         }
     }
 
+    @Test
+    void hrEmployeeHasTheCompositeParentKeyRequiredByStrictMySql() {
+        assertThat(q("""
+            select count(*) from (
+                select index_name
+                from information_schema.statistics
+                where table_schema = database()
+                  and table_name = 'hr_employee'
+                  and non_unique = 0
+                  and index_name <> 'PRIMARY'
+                group by index_name
+                having group_concat(column_name order by seq_in_index separator ',') = 'org_id,id'
+            ) matching_keys
+            """)).isEqualTo(1L);
+        assertThat(q("select count(*) from information_schema.key_column_usage where table_schema = database() and table_name = 'hr_employee_note' and constraint_name = 'fk_hr_employee_note_employee'"))
+            .isGreaterThan(0L);
+        assertThat(q("select count(*) from information_schema.key_column_usage where table_schema = database() and table_name = 'hr_onboarding_item' and constraint_name = 'fk_hr_onboarding_item_employee'"))
+            .isGreaterThan(0L);
+    }
+
     private void aCrossTenantChildRowIsRefusedByTheDatabase() {
         Long acmeEmployee = employees.findByOrgId(acme).get(0).getId();
         assertThatThrownBy(() -> jdbc.update("insert into hr_onboarding_item (org_id, employee_id, title, done, required, sort_order, created_at) values (?, ?, 'x', 0, 1, 0, now(6))", beta, acmeEmployee))

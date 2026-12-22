@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        A database may already contain hr_employee from an earlier or partial rollout. The original table
+        changeset is correctly guarded by tableExists, so it can be MARK_RAN without adding the composite
+        parent key that strict MySQL requires for the later employee child foreign keys. Repair only that
+        existing-schema gap; a fresh database lets ent-ops-1 create the table and its key in one changeset.
+    -->
+    <changeSet id="ent-ops-guard-hr-employee-org-id" author="enterprise" runInTransaction="false">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="hr_employee"/>
+            <sqlCheck expectedResult="0"><![CDATA[
+                SELECT COUNT(*)
+                FROM (
+                    SELECT index_name
+                    FROM information_schema.statistics
+                    WHERE table_schema = DATABASE()
+                      AND table_name = 'hr_employee'
+                      AND non_unique = 0
+                      AND index_name <> 'PRIMARY'
+                    GROUP BY index_name
+                    HAVING GROUP_CONCAT(column_name ORDER BY seq_in_index SEPARATOR ',') = 'org_id,id'
+                ) AS matching_keys
+            ]]></sqlCheck>
+        </preConditions>
+        <addUniqueConstraint tableName="hr_employee" columnNames="org_id, id" constraintName="uk_hr_employee_org_id"/>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>
