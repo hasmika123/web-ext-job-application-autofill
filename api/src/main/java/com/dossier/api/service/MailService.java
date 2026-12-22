@@ -91,12 +91,11 @@ public class MailService {
 
     private void sendEmailSync(String to, String subject, String content, boolean isMultipart, boolean isHtml) {
         LOG.debug(
-            "Send email[multipart '{}' and html '{}'] to '{}' with subject '{}' and content={}",
+            "Send email[multipart '{}' and html '{}'] to '{}' with subject '{}'",
             isMultipart,
             isHtml,
             to,
-            subject,
-            content
+            subject
         );
 
         // Prepare message using a Spring helper
@@ -367,6 +366,21 @@ public class MailService {
             sendEmailSync(to, subject, templateEngine.process("mail/accountCreatedEmail", context), false, true);
         } catch (RuntimeException e) {
             LOG.warn("Account-created e-mail could not be sent ({})", e.getClass().getSimpleName());
+        }
+    }
+
+    /** Sends the one-time owner activation link. The link is the only credential and is never written to a log. */
+    @Async
+    public void sendOwnerActivationEmail(String to, String name, String orgName, String activationUrl, String expiresText, TenantMailBrand brand) {
+        if (to == null || to.isBlank() || activationUrl == null || activationUrl.isBlank()) return;
+        try {
+            Locale locale = Locale.ENGLISH;
+            Context context = accountContext(locale, to, name, orgName, activationUrl, expiresText, brand);
+            String subject = messageSource.getMessage("email.owner.activation.title", new Object[] { orgName }, locale);
+            context.setVariable("subject", subject);
+            sendEmailSync(to, subject, templateEngine.process("mail/ownerActivationEmail", context), false, true);
+        } catch (RuntimeException e) {
+            LOG.warn("Owner activation e-mail could not be sent ({})", e.getClass().getSimpleName());
         }
     }
 

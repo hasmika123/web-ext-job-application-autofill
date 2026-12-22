@@ -22,8 +22,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * What the people involved are told when an administrator creates an account or resets a password (owner onboarding by the
  * Kiwiply app admin; employees by an Org Admin): the account holder gets the branded e-mail (after commit) and an in-app notice,
- * the creator gets an in-app confirmation. None of it ever carries the temporary password: the creator reads it once in the UI and
- * shares it separately. Failures are logged without the address and never fail the request.
+ * the creator gets an in-app confirmation. Owner onboarding uses a one-time activation link; employee onboarding retains the
+ * existing temporary-password handoff. Failures are logged without the address and never fail the request.
  *
  * <p>An existing account that is merely attached to the organization signs in exactly as before, so it gets the in-app notice only
  * and no e-mail.
@@ -86,6 +86,21 @@ public class AccountOnboardingNotices {
         TenantMailBrand brand = brandFor(org.getId(), host);
         String url = signInUrl(host);
         afterCommit(() -> mail.sendAccountCreatedEmail(to, personName, org.getName(), creatorName, roleLabel, workspaceLabel(workspaceKey), owner, url, EXPIRES.format(expires), brand));
+    }
+
+    /** A platform-created organization owner receives the one-time link that lets them choose the first password themselves. */
+    public void ownerActivation(Organization org, String host, User person, String activationUrl, Instant expires, User creator) {
+        String personName = displayName(person);
+        inApp(person, "Your " + org.getName() + " owner account is ready", "Use the one-time activation link in your e-mail to choose your organization password.");
+        inApp(
+            creator,
+            "Owner activation link sent",
+            "The owner can choose their organization password from the e-mail link. It expires on " + EXPIRES.format(expires) + "."
+        );
+        if (person == null || person.getEmail() == null || host == null || activationUrl == null) return;
+        String to = person.getEmail();
+        TenantMailBrand brand = brandFor(org.getId(), host);
+        afterCommit(() -> mail.sendOwnerActivationEmail(to, personName, org.getName(), activationUrl, EXPIRES.format(expires), brand));
     }
 
     /** A new temporary password was issued to {@code person}. */

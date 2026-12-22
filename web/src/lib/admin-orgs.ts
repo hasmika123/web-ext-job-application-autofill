@@ -127,16 +127,15 @@ export interface LabelCheck {
   host: string | null;
 }
 
-/** The one-time answer of Create organization / Reset owner password. `tempPassword` is shown once and never read again. */
-export interface OwnerCredentials {
+/** The answer of Create organization / resend owner activation. No password or activation token is returned. */
+export interface OwnerActivation {
   ownerEmail: string;
   /** `CREATED` always, for a SEPARATE organization (decision O4: the owner gets a new organization account). `EXISTING` can only come from a legacy shared-account organization. */
   ownerAccount?: "CREATED" | "EXISTING";
-  tempPassword: string | null;
-  tempPasswordExpiresAt: string | null;
+  ownerActivationExpiresAt: string | null;
 }
 
-export interface CreatedOrg extends OwnerCredentials {
+export interface CreatedOrg extends OwnerActivation {
   id: number;
   slug: string;
   host: string;

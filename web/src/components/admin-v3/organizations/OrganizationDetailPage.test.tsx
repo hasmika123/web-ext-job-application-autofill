@@ -132,22 +132,19 @@ describe("OrganizationDetailPage", () => {
     await waitFor(() => expect(submit.disabled).toBe(false));
   });
 
-  it("reset owner password shows the new password once and not again", async () => {
-    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn() } });
-    const secret = "Zq7!hTn4-Wm2+Rp9"; // test value
+  it("resends the owner activation link without exposing a password", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => (String(input).includes("reset-password") ? json({ ownerEmail: "olivia@example.test", tempPassword: secret, tempPasswordExpiresAt: "2026-10-21T10:00:00Z" }) : json(detail()))),
+      vi.fn(async (input: RequestInfo | URL) => (String(input).includes("owner/reset-password") ? json({ ownerEmail: "olivia@example.test", ownerActivationExpiresAt: "2026-10-21T10:00:00Z" }) : json(detail()))),
     );
     show(<OrganizationDetailPage initial={detail()} id={7} />);
-    fireEvent.click(screen.getByRole("button", { name: /Reset owner password/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Send activation link/ }));
     await typeReason("Owner lost the first password");
-    fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
-    const field = (await screen.findByTestId("temp-password")) as HTMLInputElement;
-    expect(field.value).toBe(secret);
-    fireEvent.click(screen.getByRole("button", { name: "I have copied it" }));
-    await waitFor(() => expect(screen.queryByTestId("temp-password")).toBeNull());
-    expect(document.body.textContent).not.toContain(secret);
+    const confirms = screen.getAllByRole("button", { name: "Send activation link" });
+    fireEvent.click(confirms[confirms.length - 1]);
+    expect(await screen.findByText(/one-time link was sent to olivia@example.test/)).toBeTruthy();
+    expect(screen.queryByTestId("temp-password")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/temporary password/i);
   });
 
   it("works on a phone and shows the load error with Try again when there is no organization", async () => {

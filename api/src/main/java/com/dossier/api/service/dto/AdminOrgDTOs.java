@@ -82,9 +82,9 @@ public final class AdminOrgDTOs {
     /** The live answer of the provision dialog: is {@code label} usable for this organization (or for a new one)? */
     public record LabelCheck(String label, boolean valid, boolean reserved, boolean taken, String suggestion, String host) {}
 
-    /** The owner is onboarded in this response: {@code tempPassword} is set ONLY here, once, and only when the account was created now (null for an existing account, whose password is untouched). */
-    public record Created(Long id, String slug, String host, String ownerEmail, String ownerAccount, String tempPassword, Instant tempPasswordExpiresAt) {}
+    /** The owner is onboarded by e-mail; no clear-text password or activation token leaves the server. */
+    public record Created(Long id, String slug, String host, String ownerEmail, String ownerAccount, Instant ownerActivationExpiresAt) {}
 
-    /** A new temporary password for an owner who has not set their own yet; shown once. */
-    public record ResetResult(String ownerEmail, String tempPassword, Instant tempPasswordExpiresAt) {}
+    /** A fresh one-time activation link was sent to an owner who has not set their own password yet. */
+    public record ResetResult(String ownerEmail, Instant ownerActivationExpiresAt) {}
 }

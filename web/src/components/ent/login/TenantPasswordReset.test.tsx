@@ -71,4 +71,16 @@ describe("TenantResetPassword", () => {
     fireEvent.click(screen.getByRole("button", { name: /Save new password/ }));
     expect((await screen.findByRole("alert")).textContent).toMatch(/invalid or has expired/);
   });
+
+  it("uses owner activation wording while posting through the same reset endpoint", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<TenantResetPassword name="Acme" resetKey="owner-key" activation />);
+    expect(screen.getByRole("heading", { name: "Choose your organization password" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "owner-password-1" } });
+    fireEvent.change(screen.getByLabelText("Repeat the new password"), { target: { value: "owner-password-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save new password/ }));
+    await waitFor(() => expect(screen.getByText("Your account is ready")).toBeTruthy());
+    expect(JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string)).toEqual({ key: "owner-key", newPassword: "owner-password-1" });
+  });
 });

@@ -98,7 +98,7 @@ public class AdminOrgResource {
         return service.setEnterprise(id, req.on(), req.reason());
     }
 
-    /** A new temporary password for an owner who has not yet set their own; returned once. */
+    /** Sends a fresh one-time activation link to an owner who has not yet set their own password. */
     @PostMapping("/{id}/owner/reset-password")
     public ResetResult resetOwnerPassword(@PathVariable("id") Long id, @RequestBody ReasonRequest req) {
         return service.resetOwnerPassword(id, req == null ? null : req.reason());

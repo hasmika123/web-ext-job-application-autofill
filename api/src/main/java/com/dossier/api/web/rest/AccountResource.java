@@ -9,6 +9,7 @@ import com.dossier.api.service.DemoGuard;
 import com.dossier.api.service.MailService;
 import com.dossier.api.service.UserService;
 import com.dossier.api.service.dto.AdminUserDTO;
+import com.dossier.api.service.ent.OwnerActivationService;
 import com.dossier.api.service.ent.TenantUrls;
 import com.dossier.api.service.org.OrgNotFoundException;
 import com.dossier.api.service.dto.PasswordChangeDTO;
@@ -51,6 +52,8 @@ public class AccountResource {
 
     private final TenantUrls tenantUrls;
 
+    private final OwnerActivationService ownerActivation;
+
     // X2.9: an organization's own password minimum. Field-injected and optional so the constructor stays as it is.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.dossier.api.service.ent.settings.OrgSecurityPolicy orgSecurity;
@@ -65,7 +68,8 @@ public class AccountResource {
         MailService mailService,
         DemoGuard demoGuard,
         AccountScopes accountScopes,
-        TenantUrls tenantUrls
+        TenantUrls tenantUrls,
+        OwnerActivationService ownerActivation
     ) {
         this.accountScopes = accountScopes;
         this.tenantUrls = tenantUrls;
@@ -73,6 +77,7 @@ public class AccountResource {
         this.userService = userService;
         this.mailService = mailService;
         this.demoGuard = demoGuard;
+        this.ownerActivation = ownerActivation;
     }
 
     /**
@@ -217,6 +222,13 @@ public class AccountResource {
         if (isPasswordLengthInvalid(keyAndPassword.getNewPassword()) || belowOrganizationMinimum(keyAndPassword.getNewPassword())) {
             throw new InvalidPasswordException();
         }
+
+        OwnerActivationService.Finish activation = ownerActivation.finish(keyAndPassword.getKey(), keyAndPassword.getNewPassword());
+        if (activation == OwnerActivationService.Finish.COMPLETED) return;
+        if (activation == OwnerActivationService.Finish.INVALID) {
+            throw new AccountResourceException("No user was found for this reset key");
+        }
+
         Optional<User> user = userService.completePasswordReset(keyAndPassword.getNewPassword(), keyAndPassword.getKey(), accountScopes.loginWorld());
 
         if (!user.isPresent()) {

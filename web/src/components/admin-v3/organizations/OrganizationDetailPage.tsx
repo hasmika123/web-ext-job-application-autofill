@@ -10,16 +10,16 @@ import OrgBillingPanel from "./OrgBillingPanel";
 import OrgExtensionPanel from "./OrgExtensionPanel";
 import BreakGlassAccessPanel from "./BreakGlassAccessPanel";
 import { SheetFrame } from "../common/ReasonSheet";
-import TempPasswordDialog from "@/components/ent/shared/TempPasswordDialog";
+import OwnerActivationDialog from "./OwnerActivationDialog";
 import { adminFetch, type AdminOutcome } from "@/lib/admin-client";
-import { actionLabel, humanize, typeLabel, type OrgDetail, type OwnerCredentials } from "@/lib/admin-orgs";
+import { actionLabel, humanize, typeLabel, type OrgDetail, type OwnerActivation } from "@/lib/admin-orgs";
 
 const HOST_TONE: Record<string, "green" | "amber" | "coral" | "slate"> = { ACTIVE: "green", PENDING: "amber", VERIFYING: "amber", VERIFIED: "amber", SUSPENDED: "coral", REMOVED: "slate" };
 
 /**
  * One organization for the platform admin (X1.11). Hostnames panel (provision a subdomain with a live reserved / taken check,
- * suspend and resume with a reason), the enterprise switch (always with a reason), the owner (reset a temporary password that
- * has not been replaced yet), and the admin audit tail in the History drawer. No member names or addresses: only counts.
+ * suspend and resume with a reason), the enterprise switch (always with a reason), the owner (resend a one-time activation link before
+ * the first password is chosen), and the admin audit tail in the History drawer. No member names or addresses: only counts.
  */
 export default function OrganizationDetailPage({ initial, id }: { initial: OrgDetail | null; id: number }) {
   return (
@@ -35,7 +35,7 @@ function Inner({ initial, id }: { initial: OrgDetail | null; id: number }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [provisioning, setProvisioning] = useState(false);
   const [history, setHistory] = useState(false);
-  const [creds, setCreds] = useState<OwnerCredentials | null>(null);
+  const [activation, setActivation] = useState<OwnerActivation | null>(null);
   const historyBtn = useRef<HTMLButtonElement>(null);
 
   async function reload() {
@@ -120,15 +120,15 @@ function Inner({ initial, id }: { initial: OrgDetail | null; id: number }) {
   function resetOwner() {
     if (!org) return;
     a.askReason({
-      title: `Reset the owner password for ${org.name}?`,
-      body: "Issues a new temporary password, shown once. The old one stops working. Only possible while the owner has not chosen their own password yet.",
-      confirmLabel: "Reset password",
+      title: `Send a new owner activation link for ${org.name}?`,
+      body: "Invalidates the old activation link and emails a fresh one. Only possible while the owner has not chosen their own password yet.",
+      confirmLabel: "Send activation link",
       tone: "primary",
-      placeholder: "e.g. Owner lost the first password",
+      placeholder: "e.g. Owner did not receive the first link",
       run: async (reason) => {
-        const res = await adminFetch<OwnerCredentials>("POST", `/orgs/${id}/owner/reset-password`, { reason });
+        const res = await adminFetch<OwnerActivation>("POST", `/orgs/${id}/owner/reset-password`, { reason });
         if (!res.ok) return res;
-        setCreds(res.data);
+        setActivation(res.data);
         void reload();
         return { ok: true };
       },
@@ -189,11 +189,11 @@ function Inner({ initial, id }: { initial: OrgDetail | null; id: number }) {
 
         <AdminPanel title="Owner" description="The first person in charge of this organization.">
           <p className="text-[13.5px] leading-snug text-ink-soft">
-            The owner signs in at the organization address with a temporary password and chooses their own. If they never got it, issue a new one.
+            The owner chooses their organization password from a one-time email link. If they never got it, send a new activation link.
           </p>
           <div className="mt-3">
             <Button type="button" variant="ghost" onClick={resetOwner} className="min-h-11 gap-1.5 sm:min-h-0">
-              <KeyIcon size={16} /> Reset owner password
+              <KeyIcon size={16} /> Send activation link
             </Button>
           </div>
         </AdminPanel>
@@ -283,14 +283,13 @@ function Inner({ initial, id }: { initial: OrgDetail | null; id: number }) {
         }}
       />
       <HistoryDrawer open={history} onClose={() => setHistory(false)} load={loadAudit} returnFocusTo={historyBtn} id="org-history-drawer" title="Admin history" description="What the platform admin did to this organization." events formatKey={(k) => k} what="the admin history" emptyTitle="Nothing yet." emptyDescription="Provisioning, the enterprise switch and hostname changes show up here." />
-      <TempPasswordDialog
-        open={creds !== null}
-        title="New temporary password"
-        who={creds?.ownerEmail ?? ""}
-        password={creds?.tempPassword ?? null}
-        expiresAt={creds?.tempPasswordExpiresAt}
-        hint="This is the password of the owner's organization account only. Any personal Kiwiply account they have is not changed."
-        onClose={() => setCreds(null)}
+      <OwnerActivationDialog
+        open={activation !== null}
+        title="Owner activation link sent"
+        ownerEmail={activation?.ownerEmail ?? ""}
+        expiresAt={activation?.ownerActivationExpiresAt}
+        host={org.hostnames.find((h) => h.primary)?.hostname ?? org.hostnames[0]?.hostname}
+        onClose={() => setActivation(null)}
       />
     </div>
   );

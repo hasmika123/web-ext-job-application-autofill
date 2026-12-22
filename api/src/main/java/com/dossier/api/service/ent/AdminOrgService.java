@@ -105,6 +105,7 @@ public class AdminOrgService {
     private final OrgRoleService roles;
     private final UserService userService;
     private final AccountOnboardingNotices notices;
+    private final OwnerActivationService ownerActivation;
     private final ObjectMapper mapper;
     private final AccountScopes accountScopes;
 
@@ -124,6 +125,7 @@ public class AdminOrgService {
         OrgRoleService roles,
         UserService userService,
         AccountOnboardingNotices notices,
+        OwnerActivationService ownerActivation,
         ObjectMapper mapper,
         AccountScopes accountScopes
     ) {
@@ -142,6 +144,7 @@ public class AdminOrgService {
         this.roles = roles;
         this.userService = userService;
         this.notices = notices;
+        this.ownerActivation = ownerActivation;
         this.mapper = mapper;
         this.accountScopes = accountScopes;
     }
@@ -277,13 +280,12 @@ public class AdminOrgService {
 
     /**
      * Creates an ACTIVE organization (the platform admin vouches for it; the setup fee and licences attach later in the billing
-     * story), gives it {@code label}.kiwiply.com and onboards its OWNER directly, with no email. While separate accounts are in force
+     * story), gives it {@code label}.kiwiply.com and onboards its OWNER directly. While separate accounts are in force
      * (decision O4: {@code enterprise.separate_accounts} on) the organization is created SEPARATE and the owner is ALWAYS a NEW enterprise
      * account of this organization: a personal account with the same address is never read, attached, changed or revealed. With the
      * switch off (legacy): if a Kiwiply account already exists for {@code ownerEmail} it is attached as OWNER and its password is not
-     * touched. Either way a new account is activated with a SERVER-GENERATED temporary password that must be changed on first sign-in and expires after
-     * {@code org.tempPassword.expiryDays}. The clear-text password is returned ONCE, here, and is never stored, logged or audited
-     * (the audit rows carry the owner's address and whether the account was created, nothing else).
+     * touched. A newly created account gets a one-time, tenant-bound activation link by e-mail; no clear-text password or activation token
+     * leaves this service. Existing legacy accounts remain attached without changing their password.
      */
     @Transactional
     public Created create(CreateRequest req) {
@@ -336,16 +338,22 @@ public class AdminOrgService {
         seat = members.saveAndFlush(seat);
         roles.syncFromLegacy(seat); // the Owner role row, exactly as organization creation and the demo seeder write it
 
+        UserService.OwnerActivation activation = owner.created() ? ownerActivation.issue(owner.user(), expires) : null;
+
         record(orgId, AdminAuditService.ORG_CREATE, OrgAuditService.ADMIN_ORG_CREATE, null,
             "type=" + type + " slug=" + label + " host=" + p.hostname().getHostname() + " owner=" + email + " ownerAccount=" + (owner.created() ? "CREATED" : "EXISTING"), p.hostname().getId());
-        notices.accountCreated(org, p.hostname().getHostname(), owner.user(), "Owner", "admin", true, owner.created(), expires, admin);
-        return new Created(orgId, label, p.hostname().getHostname(), email, owner.created() ? "CREATED" : "EXISTING", owner.tempPassword(), owner.created() ? expires : null);
+        if (activation == null) {
+            notices.accountCreated(org, p.hostname().getHostname(), owner.user(), "Owner", "admin", true, false, expires, admin);
+        } else {
+            notices.ownerActivation(org, p.hostname().getHostname(), owner.user(), tenantUrls.ownerActivationLink(orgId, activation.token()), activation.expiresAt(), admin);
+        }
+        return new Created(orgId, label, p.hostname().getHostname(), email, owner.created() ? "CREATED" : "EXISTING", activation == null ? null : activation.expiresAt());
     }
 
     /**
-     * Gives the owner who has not yet set their own password a NEW temporary password (shown once, the flag set again, a fresh
-     * expiry). 409 {@code OWNER_ACTIVE} when the owner already chose a password (or signs in some other way): that person uses
-     * "Forgot password", the platform admin never overwrites a live credential. 404 when the organization has no active owner.
+     * Sends the owner who has not yet set their own password a fresh one-time activation link. 409 {@code OWNER_ACTIVE} when the owner
+     * already chose a password (or signs in some other way): that person uses "Forgot password", the platform admin never overwrites a
+     * live credential. 404 when the organization has no active owner.
      */
     @Transactional
     public ResetResult resetOwnerPassword(Long orgId, String rawReason) {
@@ -358,12 +366,14 @@ public class AdminOrgService {
             throw OrgException.coded(409, "OWNER_ACTIVE", "The owner has already set their own password. They can use Forgot password on the sign-in page.", Map.of());
         }
         Instant expires = tempPasswordExpiry();
-        String temp = userService.resetTempPassword(owner, null, expires);
+        userService.resetTempPassword(owner, null, expires);
+        UserService.OwnerActivation activation = ownerActivation.issue(owner, expires);
         record(orgId, AdminAuditService.ORG_OWNER_PASSWORD_RESET, OrgAuditService.ADMIN_OWNER_PASSWORD_RESET, reason, "owner=" + owner.getEmail(), null);
         Organization org = organizations.findByOrgId(orgId).orElseThrow(OrgNotFoundException::new);
         String host = hostnames.findPrimaryByOrgId(orgId).map(OrgHostname::getHostname).orElse(null);
-        users.findOneByLogin(SecurityUtils.getCurrentUserLogin().orElse("")).ifPresentOrElse(a -> notices.passwordReset(org, host, owner, expires, a), () -> notices.passwordReset(org, host, owner, expires, null));
-        return new ResetResult(owner.getEmail(), temp, expires);
+        User actor = users.findOneByLogin(SecurityUtils.getCurrentUserLogin().orElse("")).orElse(null);
+        notices.ownerActivation(org, host, owner, tenantUrls.ownerActivationLink(orgId, activation.token()), activation.expiresAt(), actor);
+        return new ResetResult(owner.getEmail(), activation.expiresAt());
     }
 
     private Instant tempPasswordExpiry() {

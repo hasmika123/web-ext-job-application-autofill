@@ -25,6 +25,7 @@ class AccountEmailTemplatesTest {
     private static final String SECRET = "Zq7!hTn4-Wm2+Rp9";
     private static final String ASSETS = "https://kiwiply.com/email";
     private static final String SIGN_IN = "https://acme.kiwiply.com/login";
+    private static final String ACTIVATION = "https://acme.kiwiply.com/reset-password?key=owner-key&mode=owner-activation";
 
     private static SpringTemplateEngine engine;
     private static final Path OUT = Path.of("build", "email-preview");
@@ -87,10 +88,14 @@ class AccountEmailTemplatesTest {
     }
 
     private static void assertClean(String rendered) {
+        assertClean(rendered, SIGN_IN);
+    }
+
+    private static void assertClean(String rendered, String link) {
         String html = body(rendered);
         assertThat(html).doesNotContainPattern("\\bth:[a-z]+=").doesNotContain("${").doesNotContain("#{").doesNotContain("??").doesNotContain("null/");
         assertThat(html).doesNotContain(SECRET).doesNotContain("password:").doesNotContainIgnoringCase("temporary password is");
-        assertThat(html).contains(SIGN_IN).contains("alt=");
+        assertThat(html).contains(link).contains("alt=");
         assertThat(html).contains(ASSETS + "/"); // every art URL starts with the asset base
         assertThat(html).doesNotContainPattern("src=\"(?!https://)[^\"]+\"");
     }
@@ -132,10 +137,21 @@ class AccountEmailTemplatesTest {
     }
 
     @Test
+    void theOwnerActivationEmailContainsTheOneTimeTenantLinkAndNoPassword() throws IOException {
+        Context c = new Context(Locale.ENGLISH);
+        common(c, "owner@example.test", "Olivia", new TenantMailBrand("#7a1f4c", null));
+        c.setVariable("signInUrl", ACTIVATION);
+        c.setVariable("subject", "Set up your Acme Staffing owner account");
+        String html = body(render("mail/ownerActivationEmail", c, "owner-activation"));
+        assertClean(html, ACTIVATION.replace("&", "&amp;"));
+        assertThat(html).contains("Choose your password").contains("This link works once").contains("21 Oct 2026").doesNotContain(SECRET);
+    }
+
+    @Test
     void theMailServiceNeverPassesASecretToTheTemplates() {
         // The send methods take no password parameter at all: there is nothing to leak. Guard that signature.
         for (var m : MailService.class.getDeclaredMethods()) {
-            if (m.getName().equals("sendAccountCreatedEmail") || m.getName().equals("sendAdminPasswordResetEmail")) {
+            if (m.getName().equals("sendAccountCreatedEmail") || m.getName().equals("sendAdminPasswordResetEmail") || m.getName().equals("sendOwnerActivationEmail")) {
                 for (var p : m.getParameters()) assertThat(p.getName().toLowerCase(Locale.ROOT)).doesNotContain("password");
             }
         }

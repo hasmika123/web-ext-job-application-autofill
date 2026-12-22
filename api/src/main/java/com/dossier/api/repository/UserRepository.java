@@ -26,6 +26,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findAllByActivatedIsFalseAndActivationKeyIsNotNullAndCreatedDateBefore(Instant dateTime);
     Optional<User> findOneByResetKey(String resetKey);
 
+    /** Locks a reset-key holder while a one-time owner activation is consumed. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.resetKey = :resetKey")
+    Optional<User> findOneByResetKeyForUpdate(@Param("resetKey") String resetKey);
+
     // ---- email lookups are ALWAYS scoped (decision O4, docs/enterprise-v2/19): the same address may be a personal account (org_id NULL) and one
     // enterprise account per organization, so an unscoped lookup could match two rows and throw. There is deliberately no unscoped finder
     // (TechnicalStructureTest enforces it). Pick the scope with the two finders below, or findOneByScopeAndEmail when the scope is a variable.

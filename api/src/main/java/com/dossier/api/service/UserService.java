@@ -33,6 +33,9 @@ import tech.jhipster.security.RandomUtil;
 @Transactional
 public class UserService {
 
+    /** Marker reserved for the owner-activation key format inside the existing reset_key column. */
+    public static final String OWNER_ACTIVATION_KEY_PREFIX = "~";
+
     private static final Logger LOG = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository userRepository;
@@ -427,6 +430,9 @@ public class UserService {
     /** What creating (or finding) an account for an administrator produced. {@code tempPassword} is null when the account already existed (its password is untouched). */
     public record TempAccount(User user, String tempPassword, boolean created) {}
 
+    /** The one-time owner activation answer. The token is returned only to the mail-notice module, never to an admin response. */
+    public record OwnerActivation(String token, Instant expiresAt) {}
+
     /** A random 16-character password with at least one upper-case letter, lower-case letter, digit and symbol; no look-alike characters (0 O 1 l I). */
     public static String generateTempPassword() {
         String all = TEMP_UPPER + TEMP_LOWER + TEMP_DIGIT + TEMP_SYMBOL;
@@ -562,6 +568,38 @@ public class UserService {
         userRepository.save(user);
         clearUserCaches(user);
         return temp;
+    }
+
+    /**
+     * Replaces the hidden temporary-password handoff with a reset-key activation. The generated password remains only as a hash; the
+     * caller receives the random key so it can put it in the owner e-mail, never in an API response.
+     */
+    @Transactional
+    public OwnerActivation issueOwnerActivation(User user, Instant expiresAt) {
+        if (user == null || user.getId() == null) throw new IllegalArgumentException("user is required");
+        if (expiresAt == null) throw new IllegalArgumentException("expiresAt is required");
+        String token = OWNER_ACTIVATION_KEY_PREFIX + tech.jhipster.security.RandomUtil.generateResetKey().substring(0, 19);
+        user.setResetKey(token);
+        user.setResetDate(Instant.now());
+        user.setPasswordChangeRequired(true);
+        user.setPasswordTempExpiresAt(expiresAt);
+        userRepository.save(user);
+        clearUserCaches(user);
+        return new OwnerActivation(token, expiresAt);
+    }
+
+    /** Completes an owner activation after its tenant and owner-seat checks have passed. */
+    @Transactional
+    public void completeOwnerActivation(User user, String newPassword) {
+        if (user == null || newPassword == null) throw new IllegalArgumentException("user and password are required");
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setResetKey(null);
+        user.setResetDate(null);
+        user.setPasswordChangeRequired(false);
+        user.setPasswordTempExpiresAt(null);
+        user.setActivated(true);
+        userRepository.save(user);
+        clearUserCaches(user);
     }
 
     /** True when the account still holds an administrator-issued password that has run out (sign-in must be refused). */

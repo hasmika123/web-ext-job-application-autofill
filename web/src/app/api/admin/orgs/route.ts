@@ -4,8 +4,8 @@ import { badBody, forward, onlyFields, passthrough, readObject } from "@/lib/adm
 /**
  * GET /api/admin/orgs?q&status&type&enterprise&page&size - the Organizations list in the shared list contract
  * (`{ items, total, page, size }`), over Spring's `GET /api/admin/orgs` (`search`, `status`, `type`, `enterprise`, paging headers).
- * POST /api/admin/orgs - Create organization (the owner's account is created in the same call; the temporary password is in
- * THIS response only). Spring enforces ROLE_ADMIN and audits.
+ * POST /api/admin/orgs - Create organization (the owner's account is created in the same call; the response contains only activation
+ * metadata, never a password or activation token). Spring enforces ROLE_ADMIN and audits.
  */
 const PASSES = ["status", "type", "enterprise"] as const;
 
@@ -38,6 +38,6 @@ export async function POST(request: Request) {
   const bad = onlyFields(body, ["name", "label", "type", "ownerEmail", "ownerName"]);
   if (bad) return badBody(bad);
   const res = await forward("/api/admin/orgs", { method: "POST", body: JSON.stringify(body) });
-  res.headers.set("cache-control", "no-store"); // the answer carries a one-time password
+  res.headers.set("cache-control", "no-store"); // the answer carries one-time activation metadata
   return res;
 }

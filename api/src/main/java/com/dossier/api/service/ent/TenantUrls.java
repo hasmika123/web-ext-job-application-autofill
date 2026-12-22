@@ -162,6 +162,11 @@ public class TenantUrls {
         return base(orgId) + "/reset-password?key=" + enc(key);
     }
 
+    /** {@code <base>/reset-password?key=<key>&mode=owner-activation}: the first-password link for a platform-created owner. */
+    public String ownerActivationLink(Long orgId, String key) {
+        return base(orgId) + "/reset-password?key=" + enc(key) + "&mode=owner-activation";
+    }
+
     /** {@code <base><path>}; a path that is not a plain absolute path on the host (scheme, {@code //}, backslash, control characters) becomes {@code /}. */
     public String workspaceLink(Long orgId, String path) {
         return base(orgId) + safePath(path);

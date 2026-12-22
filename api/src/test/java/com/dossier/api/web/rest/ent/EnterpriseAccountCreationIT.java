@@ -57,7 +57,8 @@ import org.springframework.test.web.servlet.MvcResult;
  * Decision O4, phase S4 (docs/enterprise-v2/19): the three ways an enterprise account is created, with {@code enterprise.separate_accounts} on.
  * Every flow makes a NEW account of the organization even when a personal account with the same address exists; that personal account (id,
  * password hash, flags) is never read into the answer, attached, or changed; and nothing in a response tells a caller whether such an account
- * exists. Signing in on each host reaches the right account only. The legacy behaviour (switch off, SHARED organizations) is checked too.
+ * exists. Owner onboarding uses a tenant-bound one-time activation link, while employee onboarding retains the temporary-password flow.
+ * Signing in on each host reaches the right account only. The legacy behaviour (switch off, SHARED organizations) is checked too.
  * Not transactional: accepting an invitation commits and its mail goes out after commit; every name carries a random suffix.
  */
 @IntegrationTest
@@ -142,6 +143,14 @@ class EnterpriseAccountCreationIT {
         return mockMvc.perform(req).andReturn();
     }
 
+    private MvcResult finishActivation(String host, String key, String password) throws Exception {
+        var req = post("/api/account/reset-password/finish")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"key\":\"" + key + "\",\"newPassword\":\"" + password + "\"}");
+        if (host != null) req = req.header(HOST, host);
+        return mockMvc.perform(req).andReturn();
+    }
+
     private JsonNode claims(String jwt) throws Exception {
         return mapper.readTree(Base64.getUrlDecoder().decode(jwt.split("\\.")[1]));
     }
@@ -187,11 +196,11 @@ class EnterpriseAccountCreationIT {
         JsonNode k = json(known);
         JsonNode u = json(unknown);
 
-        // no difference an observer could use: same fields, ownerAccount CREATED, a one-time temporary password of the same form, same headers
+        // no difference an observer could use: same fields, ownerAccount CREATED, activation metadata, same headers
         assertThat(shape(k)).isEqualTo(shape(u));
         assertThat(k.get("ownerAccount").asText()).isEqualTo("CREATED").isEqualTo(u.get("ownerAccount").asText());
-        assertThat(k.get("tempPassword").asText()).hasSize(16).hasSameSizeAs(u.get("tempPassword").asText());
-        assertThat(k.get("tempPasswordExpiresAt").isNull()).isFalse();
+        assertThat(k.has("tempPassword")).isFalse();
+        assertThat(k.get("ownerActivationExpiresAt").isNull()).isFalse();
         assertThat(known.getResponse().getHeaderNames()).containsExactlyInAnyOrderElementsOf(unknown.getResponse().getHeaderNames());
 
         Organization org = orgs.findByOrgId(k.get("id").asLong()).orElseThrow();
@@ -203,7 +212,8 @@ class EnterpriseAccountCreationIT {
         assertThat(owner.isActivated()).isTrue();
         assertThat(owner.isPasswordChangeRequired()).isTrue();
         assertThat(owner.getPasswordTempExpiresAt()).isAfter(Instant.now().plus(6, ChronoUnit.DAYS));
-        assertThat(owner.getPassword()).isNotEqualTo(hash).isNotEqualTo(k.get("tempPassword").asText()).startsWith("$2");
+        assertThat(owner.getResetKey()).startsWith("~");
+        assertThat(owner.getPassword()).isNotEqualTo(hash).startsWith("$2");
         assertThat(users.findOneWithAuthoritiesByLogin(owner.getLogin()).orElseThrow().getAuthorities()).extracting(Authority::getName).containsExactly(AuthoritiesConstants.USER);
         List<OrgMember> seats = members.findByOrgIdAndUserIdAndStatusIn(org.getId(), owner.getId(), List.of(OrgMemberStatus.ACTIVE));
         assertThat(seats).hasSize(1);
@@ -214,65 +224,59 @@ class EnterpriseAccountCreationIT {
     }
 
     @Test
-    void theOwnerSignsInOnTheTenantHostWithTheTemporaryPasswordAndMustChangeItAndThePersonalAccountIsUnaffected() throws Exception {
+    void theOwnerChoosesAPasswordFromTheTenantActivationLinkAndThePersonalAccountIsUnaffected() throws Exception {
         String email = "owner." + sfx + "@acme-ent.test";
         User personal = personal(email);
         String hash = personal.getPassword();
         JsonNode created = json(createOrg("flow" + sfx, email));
         String host = created.get("host").asText();
-        String temp = created.get("tempPassword").asText();
         Long orgId = created.get("id").asLong();
+        String key = users.findOneByOrgIdAndEmailIgnoreCase(orgId, email).orElseThrow().getResetKey();
         resolver.invalidate();
 
         // each host reaches its own account only
         assertThat(login(host, email, PERSONAL_PW).getResponse().getStatus()).as("personal password on the tenant host").isEqualTo(401);
-        assertThat(login("kiwiply.com", email, temp).getResponse().getStatus()).as("temporary password on the platform").isEqualTo(401);
-        assertThat(login(null, email, temp).getResponse().getStatus()).isEqualTo(401);
         MvcResult personalLogin = login("kiwiply.com", email, PERSONAL_PW);
         assertThat(personalLogin.getResponse().getStatus()).isEqualTo(200);
         assertThat(claims(json(personalLogin).get("accessToken").asText()).has("tid")).isFalse();
 
-        MvcResult in = login(host, email, temp);
-        assertThat(in.getResponse().getStatus()).as(in.getResponse().getContentAsString()).isEqualTo(200);
-        String access = json(in).get("accessToken").asText();
-        JsonNode c = claims(access);
-        assertThat(c.get("tid").asLong()).isEqualTo(orgId);
-        assertThat(c.get("sub").asText()).startsWith("ent#" + orgId + "#");
-        assertThat(c.get("pcr").asBoolean()).isTrue();
+        assertThat(finishActivation("kiwiply.com", key, "Chosen-by-owner-1!").getResponse().getStatus()).isGreaterThanOrEqualTo(400);
+        MvcResult finish = finishActivation(host, key, "Chosen-by-owner-1!");
+        assertThat(finish.getResponse().getStatus()).as(finish.getResponse().getContentAsString()).isEqualTo(200);
+        assertThat(finishActivation(host, key, "Another-owner-pass-1!").getResponse().getStatus()).isGreaterThanOrEqualTo(400);
 
-        // forced change: everything but the password change is refused
-        assertThat(withToken(host, access, get("/api/profile")).getResponse().getStatus()).isEqualTo(403);
-        assertThat(withToken(host, access, get("/api/account")).getResponse().getStatus()).isEqualTo(200);
-        MvcResult change = mockMvc.perform(
-            post("/api/account/change-password").header(HOST, host).header("Authorization", "Bearer " + access).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"currentPassword\":\"" + temp + "\",\"newPassword\":\"Chosen-by-owner-1!\"}")
-        ).andReturn();
-        assertThat(change.getResponse().getStatus()).isEqualTo(200);
-        assertThat(login(host, email, temp).getResponse().getStatus()).isEqualTo(401);
         MvcResult after = login(host, email, "Chosen-by-owner-1!");
         assertThat(after.getResponse().getStatus()).isEqualTo(200);
-        assertThat(claims(json(after).get("accessToken").asText()).has("pcr") && claims(json(after).get("accessToken").asText()).get("pcr").asBoolean()).isFalse();
+        JsonNode c = claims(json(after).get("accessToken").asText());
+        assertThat(c.get("tid").asLong()).isEqualTo(orgId);
+        assertThat(c.get("sub").asText()).startsWith("ent#" + orgId + "#");
+        assertThat(c.has("pcr") && c.get("pcr").asBoolean()).isFalse();
+        assertThat(withToken(host, json(after).get("accessToken").asText(), get("/api/profile")).getResponse().getStatus()).isEqualTo(200);
 
-        // changing the enterprise password never touched the personal account
+        // activation changes only the organization account
         assertPersonalUntouched(personal, hash);
         assertThat(login("kiwiply.com", email, PERSONAL_PW).getResponse().getStatus()).isEqualTo(200);
     }
 
     @Test
-    void anOwnerWhoHasNotChosenAPasswordGetsANewTemporaryOneAndItWorksOnTheTenantHost() throws Exception {
+    void anOwnerWhoHasNotChosenAPasswordGetsANewActivationLink() throws Exception {
         String email = "owner." + sfx + "@acme-ent.test";
         personal(email);
         JsonNode created = json(createOrg("reset" + sfx, email));
         String host = created.get("host").asText();
         Long orgId = created.get("id").asLong();
+        String firstKey = users.findOneByOrgIdAndEmailIgnoreCase(orgId, email).orElseThrow().getResetKey();
         resolver.invalidate();
 
         MvcResult reset = postAs("admin", "/api/admin/orgs/" + orgId + "/owner/reset-password", "{\"reason\":\"Owner lost the first password\"}");
         assertThat(reset.getResponse().getStatus()).isEqualTo(200);
-        String second = json(reset).get("tempPassword").asText();
-        assertThat(login(host, email, created.get("tempPassword").asText()).getResponse().getStatus()).isEqualTo(401);
-        assertThat(login(host, email, second).getResponse().getStatus()).isEqualTo(200);
-        assertThat(login("kiwiply.com", email, second).getResponse().getStatus()).isEqualTo(401);
+        assertThat(json(reset).has("tempPassword")).isFalse();
+        String secondKey = users.findOneByOrgIdAndEmailIgnoreCase(orgId, email).orElseThrow().getResetKey();
+        assertThat(secondKey).startsWith("~").isNotEqualTo(firstKey);
+        assertThat(finishActivation(host, firstKey, "Expired-owner-pass-1!").getResponse().getStatus()).isGreaterThanOrEqualTo(400);
+        assertThat(finishActivation(host, secondKey, "Chosen-after-resend-1!").getResponse().getStatus()).isEqualTo(200);
+        assertThat(login(host, email, "Chosen-after-resend-1!").getResponse().getStatus()).isEqualTo(200);
+        assertThat(login("kiwiply.com", email, "Chosen-after-resend-1!").getResponse().getStatus()).isEqualTo(401);
     }
 
     @Test
@@ -284,7 +288,8 @@ class EnterpriseAccountCreationIT {
         String hash = personal.getPassword();
         JsonNode created = json(createOrg("legacy" + sfx, email));
         assertThat(created.get("ownerAccount").asText()).isEqualTo("EXISTING");
-        assertThat(created.get("tempPassword").isNull()).isTrue();
+        assertThat(created.has("tempPassword")).isFalse();
+        assertThat(created.get("ownerActivationExpiresAt").isNull()).isTrue();
         Organization org = orgs.findByOrgId(created.get("id").asLong()).orElseThrow();
         assertThat(org.getAccountMode()).isEqualTo(OrgAccountMode.SHARED);
         assertThat(members.findByOrgIdAndUserIdAndStatusIn(org.getId(), personal.getId(), List.of(OrgMemberStatus.ACTIVE))).hasSize(1);

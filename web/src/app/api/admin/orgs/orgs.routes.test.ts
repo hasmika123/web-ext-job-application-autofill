@@ -67,8 +67,8 @@ describe("the other reads", () => {
 });
 
 describe("mutations", () => {
-  it("create forwards only known fields, and its answer (a one-time password) is never cacheable", async () => {
-    serverApiFetch.mockResolvedValue(json({ id: 5, tempPassword: "Abc" }, 201));
+  it("create forwards only known fields, and its activation metadata is never cacheable", async () => {
+    serverApiFetch.mockResolvedValue(json({ id: 5, ownerActivationExpiresAt: "2026-10-21T10:00:00Z" }, 201));
     const res = await create(post("/api/admin/orgs", { name: "Acme", label: "acme", type: "STAFFING", ownerEmail: "o@example.test", ownerName: "Olivia" }));
     expect(res.status).toBe(201);
     expect(res.headers.get("cache-control")).toBe("no-store");

@@ -6,7 +6,7 @@ import { BuildingIcon, Button, CheckIcon, ClockIcon, GlobeIcon, PlusIcon } from 
 import { AdminFilterBar, AdminHero, AdminPanel, AdminSaveProvider, AdminStatTiles, AdminTable, StatusDot } from "../common";
 import type { AdminColumn } from "../common";
 import CreateOrganizationDialog from "./CreateOrganizationDialog";
-import TempPasswordDialog from "@/components/ent/shared/TempPasswordDialog";
+import OwnerActivationDialog from "./OwnerActivationDialog";
 import { useListQuery } from "@/lib/list-query";
 import { humanize, ORG_STATUSES, ORG_TYPES, typeLabel, type CreatedOrg, type OrgRow, type OrgSummary } from "@/lib/admin-orgs";
 import AutopilotPanel from "./AutopilotPanel";
@@ -16,7 +16,7 @@ const STATUS_TONE: Record<string, "green" | "amber" | "coral" | "slate"> = { ACT
 /**
  * Platform admin: Organizations (X1.11), the start of enterprise onboarding. Stat tiles -> filters -> table (cards on a phone);
  * a row opens the organization. "Create organization" makes the organization, its address and its owner account in one step and
- * shows the owner temporary password once. Everything is the real API: nothing on this page is sample data.
+ * confirms the owner activation e-mail without exposing a password. Everything is the real API: nothing on this page is sample data.
  */
 export default function OrganizationsPage({ summary, baseDomain }: { summary: OrgSummary | null; baseDomain: string }) {
   return (
@@ -121,13 +121,13 @@ function Inner({ summary, baseDomain }: { summary: OrgSummary | null; baseDomain
           setCreated(c);
         }}
       />
-      <TempPasswordDialog
+      <OwnerActivationDialog
         open={created !== null}
         title="Organization created"
-        who={created?.ownerEmail ?? ""}
-        password={created?.tempPassword ?? null}
-        expiresAt={created?.tempPasswordExpiresAt}
-        hint={created ? `This is a new organization account, separate from any personal Kiwiply account. They sign in at ${created.host} with their e-mail and this password, then choose their own.` : undefined}
+        ownerEmail={created?.ownerEmail ?? ""}
+        ownerAccount={created?.ownerAccount}
+        host={created?.host}
+        expiresAt={created?.ownerActivationExpiresAt}
         onClose={() => {
           const go = created;
           setCreated(null);

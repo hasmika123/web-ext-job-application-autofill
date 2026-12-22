@@ -8,10 +8,9 @@ import { adminFetch } from "@/lib/admin-client";
 import { ORG_TYPES, type CreatedOrg } from "@/lib/admin-orgs";
 
 /**
- * Create organization (X1.11): name, address ({label}.kiwiply.com, checked live), type and the OWNER's name and e-mail. No e-mail is
- * sent: a NEW organization account is created for the owner here (S9, decision O4: any personal Kiwiply account with that address is
- * not read, touched or linked) and the temporary password comes back in the answer, which the page shows once. The platform admin gives
- * it to the owner. (A legacy shared-account organization may still answer `ownerAccount: EXISTING`; the temporary-password dialog then says none was issued.)
+ * Create organization (X1.11): name, address ({label}.kiwiply.com, checked live), type and the OWNER's name and e-mail. A newly created
+ * organization account receives a one-time activation link by e-mail; the platform admin never sees or handles a password. (A legacy
+ * shared-account organization may still answer `ownerAccount: EXISTING` and keeps the existing password untouched.)
  */
 export default function CreateOrganizationDialog({ open, baseDomain, onClose, onCreated }: { open: boolean; baseDomain: string; onClose: () => void; onCreated: (created: CreatedOrg) => void }) {
   return (
@@ -48,7 +47,7 @@ function Form({ baseDomain, onClose, onCreated }: { baseDomain: string; onClose:
   return (
     <form onSubmit={submit} className="space-y-3" noValidate>
       <p className="text-[13.5px] leading-snug text-ink-soft">
-        Creates the organization, its address and a new organization account for its owner. The owner&apos;s personal Kiwiply account, if they have one, is not touched or linked. No e-mail is sent: you will see the owner&apos;s temporary password once, to give to them.
+        Creates the organization, its address and a new organization account for its owner. The owner&apos;s personal Kiwiply account, if they have one, is not touched or linked. The owner receives a one-time activation link by e-mail to choose their password.
       </p>
       <div>
         <label htmlFor={`${uid}-name`} className="mb-1 block text-[12.5px] font-semibold text-ink">

@@ -310,15 +310,15 @@ class AdminOrgResourceIT {
 
     @Test
     @WithMockUser(username = ADMIN, authorities = AuthoritiesConstants.ADMIN)
-    void creatingAnOrganizationProvisionsItAndCreatesItsOwnerWithAOneTimeTemporaryPassword() throws Exception {
+    void creatingAnOrganizationProvisionsItAndCreatesItsOwnerWithAOneTimeActivation() throws Exception {
         String label = "newco" + System.nanoTime();
         String email = "owner." + System.nanoTime() + "@example.test";
         String body = created(label, email, "Olivia Owner");
         long id = ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.id")).longValue();
-        String temp = read(body, "$.tempPassword");
         assertThat(read(body, "$.host")).isEqualTo(label + "." + base());
         assertThat(read(body, "$.ownerAccount")).isEqualTo("CREATED");
-        assertThat(temp).hasSize(16);
+        assertThat(body).doesNotContain("tempPassword");
+        assertThat(read(body, "$.ownerActivationExpiresAt")).isNotBlank();
 
         Organization org = orgs.findByOrgId(id).orElseThrow();
         assertThat(org.getStatus()).isEqualTo(OrgStatus.ACTIVE);
@@ -329,7 +329,8 @@ class AdminOrgResourceIT {
         assertThat(owner.isActivated()).isTrue();
         assertThat(owner.isPasswordChangeRequired()).isTrue();
         assertThat(owner.getPasswordTempExpiresAt()).isAfter(Instant.now().plus(6, ChronoUnit.DAYS)).isBefore(Instant.now().plus(8, ChronoUnit.DAYS));
-        assertThat(owner.getPassword()).isNotEqualTo(temp).startsWith("$2"); // stored hashed only
+        assertThat(owner.getResetKey()).startsWith("~");
+        assertThat(owner.getPassword()).startsWith("$2"); // no clear-text password leaves the API
         List<OrgMember> seats = members.findByOrgIdAndUserIdAndStatusIn(id, owner.getId(), List.of(OrgMemberStatus.ACTIVE));
         assertThat(seats).hasSize(1);
         assertThat(seats.get(0).getRole()).isEqualTo(OrgRole.OWNER);
@@ -338,11 +339,16 @@ class AdminOrgResourceIT {
         List<OrgAuditEvent> rows = orgRows(id, OrgAuditService.ADMIN_ORG_CREATE);
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).getRisk()).isEqualTo("HIGH");
-        assertThat(rows.get(0).getDetails()).contains(email).doesNotContain(temp);
-        for (AdminAuditEvent e : adminAudit.findAll()) assertThat(String.valueOf(e.getDetails()) + e.getReason()).doesNotContain(temp);
+        assertThat(rows.get(0).getDetails()).contains(email).doesNotContain(owner.getResetKey());
+        for (AdminAuditEvent e : adminAudit.findAll()) assertThat(String.valueOf(e.getDetails()) + e.getReason()).doesNotContain(owner.getResetKey());
+
+        postJson("/api/account/reset-password/finish", "{\"key\":\"" + owner.getResetKey() + "\",\"newPassword\":\"Owner-chosen-1!\"}").andExpect(status().isOk());
+        User activated = users.findOneByOrgIdIsNullAndEmailIgnoreCase(email).orElseThrow();
+        assertThat(activated.isPasswordChangeRequired()).isFalse();
+        assertThat(activated.getResetKey()).isNull();
 
         String detail = mockMvc.perform(get("/api/admin/orgs/" + id)).andExpect(jsonPath("$.memberCount").value(1)).andReturn().getResponse().getContentAsString();
-        assertThat(detail).doesNotContain(temp).doesNotContain("tempPassword");
+        assertThat(detail).doesNotContain("tempPassword");
     }
 
     @Test
@@ -353,7 +359,8 @@ class AdminOrgResourceIT {
         String body = created("exist" + System.nanoTime(), existing.getEmail(), "Someone Else");
         long id = ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.id")).longValue();
         assertThat(read(body, "$.ownerAccount")).isEqualTo("EXISTING");
-        assertThat((Object) com.jayway.jsonpath.JsonPath.read(body, "$.tempPassword")).isNull();
+        assertThat(body).doesNotContain("tempPassword");
+        assertThat((Object) com.jayway.jsonpath.JsonPath.read(body, "$.ownerActivationExpiresAt")).isNull();
         User after = users.findOneByLogin(existing.getLogin()).orElseThrow();
         assertThat(after.getPassword()).isEqualTo(hashBefore);
         assertThat(after.isPasswordChangeRequired()).isFalse();
@@ -363,73 +370,45 @@ class AdminOrgResourceIT {
 
     @Test
     @WithMockUser(username = ADMIN, authorities = AuthoritiesConstants.ADMIN)
-    void theOwnerMustChangeTheTemporaryPasswordBeforeAnythingElseWorks() throws Exception {
+    void resendingOwnerActivationRotatesTheKeyWithoutReturningACredential() throws Exception {
         String label = "forced" + System.nanoTime();
         String email = "forced." + System.nanoTime() + "@example.test";
         String body = created(label, email, "Fiona Forced");
-        String temp = read(body, "$.tempPassword");
-        String login = users.findOneByOrgIdIsNullAndEmailIgnoreCase(email).orElseThrow().getLogin();
-
-        String tokens = signIn(login, temp).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String access = read(tokens, "$.accessToken");
-        String refresh = read(tokens, "$.refreshToken");
-
-        mockMvc.perform(get("/api/profile").header("Authorization", "Bearer " + access)).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
-        mockMvc.perform(get("/api/notifications").header("Authorization", "Bearer " + access)).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PASSWORD_CHANGE_REQUIRED"));
-        mockMvc.perform(get("/api/account").header("Authorization", "Bearer " + access)).andExpect(status().isOk());
-
-        postJsonAs("/api/account/change-password", access, "{\"currentPassword\":\"" + temp + "\",\"newPassword\":\"" + temp + "\"}").andExpect(status().isBadRequest()); // must actually change
-        postJsonAs("/api/account/change-password", access, "{\"currentPassword\":\"" + temp + "\",\"newPassword\":\"x\"}").andExpect(status().isBadRequest()); // password policy
-        postJsonAs("/api/account/change-password", access, "{\"currentPassword\":\"" + temp + "\",\"newPassword\":\"My-own-passw0rd!\"}").andExpect(status().isOk());
-
-        User after = users.findOneByLogin(login).orElseThrow();
-        assertThat(after.isPasswordChangeRequired()).isFalse();
-        assertThat(after.getPasswordTempExpiresAt()).isNull();
-
-        // the token minted before the change still says "change it": one refresh re-reads the flag and returns a clean pair
-        mockMvc.perform(get("/api/profile").header("Authorization", "Bearer " + access)).andExpect(status().isForbidden());
-        String refreshed = postJson("/api/refresh", "{\"refreshToken\":\"" + refresh + "\"}").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        mockMvc.perform(get("/api/profile").header("Authorization", "Bearer " + read(refreshed, "$.accessToken"))).andExpect(status().is(org.hamcrest.Matchers.not(403)));
-
-        signIn(login, temp).andExpect(status().isUnauthorized()); // the old temporary password no longer works
-        signIn(login, "My-own-passw0rd!").andExpect(status().isOk());
-    }
-
-    @Test
-    @WithMockUser(username = ADMIN, authorities = AuthoritiesConstants.ADMIN)
-    void anExpiredTemporaryPasswordIsRefusedAtSignIn() throws Exception {
-        String email = "expired." + System.nanoTime() + "@example.test";
-        String body = created("expired" + System.nanoTime(), email, "Eve Expired");
-        String temp = read(body, "$.tempPassword");
         User owner = users.findOneByOrgIdIsNullAndEmailIgnoreCase(email).orElseThrow();
-        owner.setPasswordTempExpiresAt(Instant.now().minus(1, ChronoUnit.HOURS));
-        users.saveAndFlush(owner);
-        signIn(owner.getLogin(), temp).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("TEMP_PASSWORD_EXPIRED"));
-        signIn(owner.getLogin(), "not-the-password").andExpect(status().isUnauthorized()); // expiry is only revealed to someone who knows the password
+        String firstKey = owner.getResetKey();
+
+        String reset = postJson("/api/admin/orgs/" + ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.id")).longValue() + "/owner/reset-password", "{\"reason\":\"Owner did not receive the first link\"}")
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+        assertThat(reset).doesNotContain("tempPassword");
+        String secondKey = users.findOneByOrgIdIsNullAndEmailIgnoreCase(email).orElseThrow().getResetKey();
+        assertThat(secondKey).startsWith("~").isNotEqualTo(firstKey);
+        assertThat(read(reset, "$.ownerActivationExpiresAt")).isNotBlank();
     }
 
     @Test
     @WithMockUser(username = ADMIN, authorities = AuthoritiesConstants.ADMIN)
-    void resettingTheOwnerPasswordIssuesANewOneOnceAndSetsTheFlagAgain() throws Exception {
+    void resettingTheOwnerPasswordIssuesANewActivationLinkAndKeepsTheFlag() throws Exception {
         String email = "reset." + System.nanoTime() + "@example.test";
         String body = created("reset" + System.nanoTime(), email, "Rita Reset");
         long id = ((Number) com.jayway.jsonpath.JsonPath.read(body, "$.id")).longValue();
-        String first = read(body, "$.tempPassword");
         User owner = users.findOneByOrgIdIsNullAndEmailIgnoreCase(email).orElseThrow();
         String hash = owner.getPassword();
+        String firstKey = owner.getResetKey();
 
         postJson("/api/admin/orgs/" + id + "/owner/reset-password", "{\"reason\":\"short\"}").andExpect(status().isUnprocessableEntity());
         String reset = postJson("/api/admin/orgs/" + id + "/owner/reset-password", "{\"reason\":\"Owner lost the first password\"}").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String second = read(reset, "$.tempPassword");
-        assertThat(second).hasSize(16).isNotEqualTo(first);
+        assertThat(reset).doesNotContain("tempPassword");
+        String secondKey = users.findOneByOrgIdIsNullAndEmailIgnoreCase(email).orElseThrow().getResetKey();
+        assertThat(secondKey).startsWith("~").isNotEqualTo(firstKey);
         assertThat(users.findOneByOrgIdIsNullAndEmailIgnoreCase(email).orElseThrow().getPassword()).isNotEqualTo(hash);
-        signIn(owner.getLogin(), first).andExpect(status().isUnauthorized());
-        signIn(owner.getLogin(), second).andExpect(status().isOk());
         assertThat(adminRows("ORG_OWNER_PASSWORD_RESET", id)).isEqualTo(1);
         List<OrgAuditEvent> rows = orgRows(id, OrgAuditService.ADMIN_OWNER_PASSWORD_RESET);
         assertThat(rows).hasSize(1);
         assertThat(rows.get(0).getRisk()).isEqualTo("HIGH");
-        assertThat(rows.get(0).getDetails()).doesNotContain(second).doesNotContain(first);
+        assertThat(rows.get(0).getDetails()).doesNotContain(secondKey).doesNotContain(firstKey);
         mockMvc.perform(get("/api/admin/orgs/" + id)).andExpect(status().isOk());
 
         // once the owner has set their own password the admin may not overwrite it
@@ -453,17 +432,4 @@ class AdminOrgResourceIT {
         postJson("/api/admin/orgs", "{\"name\":\"Api Co\",\"label\":\"api\",\"type\":\"COMPANY\",\"ownerEmail\":\"c@example.test\"}").andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("RESERVED_VALUE"));
     }
 
-    private ResultActions signIn(String login, String password) throws Exception {
-        // /api/authenticate puts the signed-in person into the thread's security context; in a MockMvc test that is the admin's thread, so put the admin back
-        org.springframework.security.core.Authentication before = org.springframework.security.test.context.TestSecurityContextHolder.getContext().getAuthentication();
-        try {
-            return postJson("/api/authenticate", "{\"username\":\"" + login + "\",\"password\":\"" + password + "\"}");
-        } finally {
-            org.springframework.security.test.context.TestSecurityContextHolder.getContext().setAuthentication(before);
-        }
-    }
-
-    private ResultActions postJsonAs(String path, String accessToken, String body) throws Exception {
-        return mockMvc.perform(post(path).header("Authorization", "Bearer " + accessToken).contentType(MediaType.APPLICATION_JSON).content(body));
-    }
 }

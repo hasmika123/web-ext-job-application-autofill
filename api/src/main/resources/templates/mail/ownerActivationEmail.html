@@ -1,0 +1,26 @@
+<!doctype html>
+<!--
+  One-time owner activation e-mail for a platform-created organization.
+  The activation URL is the credential: it is sent only to the owner's address and is never shown to platform staff.
+  Model: subject, orgName, signInUrl (activation URL), expires, brand, logoUrl, assetBase, policyBase.
+-->
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+  <head>
+    <title th:text="${subject}">Set up your organization account</title>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+  </head>
+  <body style="margin: 0; padding: 0">
+    <div th:replace="~{mail/fragments :: preheader(#{email.owner.activation.preheader(${orgName})})}"></div>
+    <th:block th:with="accent=${brand} ?: '#0d63e8', btnText='#ffffff', heroBg='#eaf3fd'">
+      <th:block th:replace="~{mail/fragments :: shell('enterprise', ${brand}, ${logoUrl}, ${orgName}, ${assetBase}, ~{::section})}">
+        <section>
+          <table th:replace="~{mail/fragments :: heroCentered(${heroBg}, ${assetBase} + '/ent-hero-welcome.png', #{email.owner.activation.title(${orgName})}, '#0b2a52', #{email.owner.activation.intro(${orgName})}, ${signInUrl}, #{email.owner.activation.button}, ${accent}, ${btnText})}"></table>
+          <table th:replace="~{mail/fragments :: strip('#e7f3ee', #{email.owner.activation.strip.title}, #{email.owner.activation.strip.text(${expires})})}"></table>
+          <p style="margin: 0; padding: 12px 28px 18px 28px; font-size: 12px; color: #6b726e" th:text="#{email.owner.activation.notyou}">Did not ask for this? Ignore this e-mail or tell your administrator.</p>
+        </section>
+      </th:block>
+    </th:block>
+  </body>
+</html>

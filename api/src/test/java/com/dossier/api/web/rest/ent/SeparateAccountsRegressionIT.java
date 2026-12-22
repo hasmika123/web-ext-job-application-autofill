@@ -45,8 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The regression pack of decision O4 (docs/enterprise-v2/19 phase S10): the whole separate-accounts model walked end to end through the HTTP API, so a future
- * change cannot silently break it. A Gamma-like world: the platform admin creates an organization (the owner is a NEW enterprise account), the owner is forced
- * to change the temporary password, the owner creates an employee, the employee signs in and changes the password, the personal accounts that share the
+ * change cannot silently break it. A Gamma-like world: the platform admin creates an organization (the owner is a NEW enterprise account), the owner chooses a password
+ * from a tenant-bound activation link, the owner creates an employee, the employee signs in and changes the temporary password, the personal accounts that share the
  * addresses of the owner and the employee are untouched and still sign in on the platform host only, the owner offboards the employee, and every token of the
  * employee is refused while the personal account keeps working. At the end the invariants of the model still hold (no count rose).
  */
@@ -116,6 +116,14 @@ class SeparateAccountsRegressionIT {
         return mockMvc.perform(req).andReturn();
     }
 
+    private MvcResult finishActivation(String host, String key, String password) throws Exception {
+        MockHttpServletRequestBuilder req = post("/api/account/reset-password/finish")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"key\":\"" + key + "\",\"newPassword\":\"" + password + "\"}");
+        if (host != null) req = req.header(HOST, host);
+        return mockMvc.perform(req).andReturn();
+    }
+
     private JsonNode signIn(String host, String email, String password) throws Exception {
         MvcResult r = login(host, email, password);
         assertThat(r.getResponse().getStatus()).as(host + " sign-in " + r.getResponse().getContentAsString()).isEqualTo(200);
@@ -173,22 +181,21 @@ class SeparateAccountsRegressionIT {
         JsonNode org = json(created);
         Long orgId = org.get("id").asLong();
         String host = org.get("host").asText();
-        String ownerTemp = org.get("tempPassword").asText();
         assertThat(org.get("ownerAccount").asText()).isEqualTo("CREATED");
+        assertThat(org.has("tempPassword")).isFalse();
+        assertThat(org.get("ownerActivationExpiresAt").isNull()).isFalse();
         resolver.invalidate();
         assertThat(orgs.findByOrgId(orgId).orElseThrow().getAccountMode()).isEqualTo(OrgAccountMode.SEPARATE);
         User owner = users.findOneByOrgIdAndEmailIgnoreCase(orgId, ownerEmail).orElseThrow();
         assertThat(owner.getId()).isNotEqualTo(ownerTwin.getId());
         assertThat(owner.getLogin()).startsWith("ent#" + orgId + "#");
+        String ownerActivationKey = owner.getResetKey();
+        assertThat(ownerActivationKey).startsWith("~");
 
-        // 2. the owner signs in on the tenant host with the temporary password and is forced to change it first
-        JsonNode first = signIn(host, ownerEmail, ownerTemp);
-        assertThat(claims(first).get("tid").asLong()).isEqualTo(orgId);
-        assertThat(claims(first).get("pcr").asBoolean()).isTrue();
-        String firstToken = first.get("accessToken").asText();
-        assertThat(call(get("/api/orgs/" + orgId + "/members"), host, firstToken).getResponse().getStatus()).as("everything but the password change is refused").isEqualTo(403);
-        assertThat(changePassword(host, firstToken, ownerTemp, "Owner-chosen-1!").getResponse().getStatus()).isEqualTo(200);
-        assertThat(login(host, ownerEmail, ownerTemp).getResponse().getStatus()).isEqualTo(401);
+        // 2. the owner chooses the first password from the tenant-bound, one-time activation link
+        assertThat(finishActivation(PLATFORM, ownerActivationKey, "Owner-chosen-1!").getResponse().getStatus()).isGreaterThanOrEqualTo(400);
+        assertThat(finishActivation(host, ownerActivationKey, "Owner-chosen-1!").getResponse().getStatus()).isEqualTo(200);
+        assertThat(finishActivation(host, ownerActivationKey, "Owner-chosen-again-1!").getResponse().getStatus()).isGreaterThanOrEqualTo(400);
         JsonNode ownerPair = signIn(host, ownerEmail, "Owner-chosen-1!");
         String ownerToken = ownerPair.get("accessToken").asText();
         assertThat(claims(ownerPair).has("pcr") && claims(ownerPair).get("pcr").asBoolean()).isFalse();

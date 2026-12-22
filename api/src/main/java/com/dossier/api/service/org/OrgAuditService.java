@@ -49,6 +49,8 @@ public class OrgAuditService {
     public static final String MEMBER_ACCOUNT_CREATE = "MEMBER_ACCOUNT_CREATE";
     /** An Org Admin issued a new temporary password to a member who had not yet chosen their own (HIGH). */
     public static final String MEMBER_PASSWORD_RESET = "MEMBER_PASSWORD_RESET";
+    /** An organization owner chose the first password from the one-time platform onboarding link (HIGH). */
+    public static final String OWNER_ACTIVATION = "OWNER_ACTIVATION";
     /** X1.15: an admin withdrew a pending invitation. */
     public static final String MEMBER_INVITE_REVOKE = "MEMBER_INVITE_REVOKE";
     /** X1.15: the expiry job ended invitations whose link ran out (one row per organization per run, actor {@code system}). */

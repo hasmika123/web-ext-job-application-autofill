@@ -144,7 +144,7 @@ export function TenantForgotPassword({ name, logoUrl, supportEmail }: { name: st
   );
 }
 
-export function TenantResetPassword({ name, logoUrl, resetKey }: { name: string; logoUrl?: string | null; resetKey: string }) {
+export function TenantResetPassword({ name, logoUrl, resetKey, activation = false }: { name: string; logoUrl?: string | null; resetKey: string; activation?: boolean }) {
   const uid = useId();
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -156,11 +156,11 @@ export function TenantResetPassword({ name, logoUrl, resetKey }: { name: string;
 
   if (!resetKey) {
     return (
-      <Shell name={name} logoUrl={logoUrl} title="Invalid reset link">
-        <p className="text-[16px] leading-snug">This password-reset link is missing or malformed. Request a new one and try again.</p>
-        <a href="/forgot-password" className={BACK}>
-          Request a new link
-        </a>
+      <Shell name={name} logoUrl={logoUrl} title={activation ? "Invalid activation link" : "Invalid reset link"}>
+        <p className="text-[16px] leading-snug">
+          {activation ? "This owner activation link is missing or malformed. Ask your organization administrator to send a new one." : "This password-reset link is missing or malformed. Request a new one and try again."}
+        </p>
+        {activation ? <a href="/login" className={BACK}>Back to sign in</a> : <a href="/forgot-password" className={BACK}>Request a new link</a>}
       </Shell>
     );
   }
@@ -175,7 +175,7 @@ export function TenantResetPassword({ name, logoUrl, resetKey }: { name: string;
       const res = await fetch("/api/auth/reset-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: resetKey, newPassword: password }) });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
-        setError(data.error ?? "This reset link is invalid or has expired. Request a new one.");
+        setError(data.error ?? (activation ? "This activation link is invalid or has expired. Ask your organization administrator to send a new one." : "This reset link is invalid or has expired. Request a new one."));
         return;
       }
       setPassword("");
@@ -190,9 +190,9 @@ export function TenantResetPassword({ name, logoUrl, resetKey }: { name: string;
 
   if (done) {
     return (
-      <Shell name={name} logoUrl={logoUrl} title="Password updated">
+      <Shell name={name} logoUrl={logoUrl} title={activation ? "Your account is ready" : "Password updated"}>
         <p role="status" className="text-[16px] leading-snug">
-          Your {name} password has been changed. Sign in with the new one.
+          {activation ? `Your ${name} owner account is ready. Sign in with the password you chose.` : `Your ${name} password has been changed. Sign in with the new one.`}
         </p>
         <a href="/login" className={SUBMIT + " mt-5"}>
           Sign in
@@ -202,8 +202,8 @@ export function TenantResetPassword({ name, logoUrl, resetKey }: { name: string;
   }
 
   return (
-    <Shell name={name} logoUrl={logoUrl} title="Set a new password">
-      <p className="mb-4 text-[15px] leading-snug text-[var(--brand-800)]">Choose a new password for your {name} account. It does not change any personal job-search account.</p>
+    <Shell name={name} logoUrl={logoUrl} title={activation ? "Choose your organization password" : "Set a new password"}>
+      <p className="mb-4 text-[15px] leading-snug text-[var(--brand-800)]">{activation ? `Choose the password for your ${name} owner account. It does not change any personal job-search account.` : `Choose a new password for your ${name} account. It does not change any personal job-search account.`}</p>
       <form onSubmit={onSubmit} noValidate>
         <Field id={`${uid}-pw`} label="New password" icon={<LockIcon size={20} />}>
           <input id={`${uid}-pw`} name="new-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className={INPUT} />
