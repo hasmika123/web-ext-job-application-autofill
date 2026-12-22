@@ -58,6 +58,7 @@ export interface DomainInstructions {
   apex: boolean;
   records: DnsRecord[];
   proxyWarning: string;
+  caaNote: string;
   ttlHint: string;
 }
 
@@ -90,12 +91,18 @@ export function checkText(code: string | null | undefined, hostname: string, edg
       return `${hostname} currently points at ${detail}. Change it to ${edgeName}.`;
     case "A_WRONG_IP":
       return `${hostname} points at ${detail}. It needs to point at ${edgeIp}.`;
+    case "PROXIED":
+      return "The record is proxied. Switch it to DNS-only so we can issue the certificate.";
+    case "CAA_BLOCKS_LE":
+      return `Your domain's CAA records don't allow Let's Encrypt. Add issue \"letsencrypt.org\".`;
     case "DNS_NXDOMAIN":
       return "This name doesn't exist in DNS yet.";
     case "DNS_ERROR":
       return "We couldn't reach your DNS provider. We'll keep trying.";
     case "CERT_FAILED":
-      return detail === "TLS"
+      return detail === "CAA"
+        ? "The certificate couldn't be issued: your CAA records don't allow Let's Encrypt. Add issue \"letsencrypt.org\" and retry."
+        : detail === "TLS"
         ? "The certificate couldn't be issued: the secure connection was refused. Check the records are DNS-only (no proxy), then ask Kiwiply support to retry."
         : "The certificate couldn't be issued: we couldn't reach the address. Check the CNAME points at our edge, then ask Kiwiply support to retry.";
     default:

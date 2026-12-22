@@ -10,6 +10,9 @@ import com.dossier.api.service.GoogleIdTokenService;
 import com.dossier.api.service.TokenIssuer;
 import com.dossier.api.service.UserService;
 import com.dossier.api.service.ent.TenantBinding;
+import com.dossier.api.service.ent.TenantContext;
+import com.dossier.api.service.ent.TenantContextHolder;
+import com.dossier.api.service.ent.TenantGoogleSignInPolicy;
 import com.dossier.api.service.ent.TenantSessionService;
 import com.dossier.api.service.org.OrgException;
 import java.util.Optional;
@@ -36,8 +39,9 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>Flow: verify the Google ID token (signature/expiry/issuer/audience), find-or-create the
  * user by verified email, return our access + refresh pair (same shape as {@code /authenticate}).
- * Public, like the other auth endpoints. 503 when Google sign-in isn't configured; 401 for any
- * invalid/unverified credential.
+ * Public, like the other auth endpoints. Tenant hosts answer 404 until both the organization and
+ * platform-origin gates are open; 503 is reserved for an unconfigured platform client and 401 for
+ * an invalid or unverified credential.
  */
 @RestController
 @RequestMapping("/api/auth")
@@ -52,6 +56,7 @@ public class GoogleAuthController {
     private final DemoAccountService demoAccountService;
     private final ObjectProvider<TenantSessionService> tenantSessions;
     private final AccountScopes accountScopes;
+    private final TenantGoogleSignInPolicy tenantGoogleSignInPolicy;
 
     /** Gap D-2: an organization that requires two-step sign-in refuses Google sign-in on its host. */
     public static final String TWO_STEP_USE_PASSWORD = "TWO_STEP_USE_PASSWORD";
@@ -66,7 +71,8 @@ public class GoogleAuthController {
         TokenIssuer tokenIssuer,
         DemoAccountService demoAccountService,
         ObjectProvider<TenantSessionService> tenantSessions,
-        AccountScopes accountScopes
+        AccountScopes accountScopes,
+        TenantGoogleSignInPolicy tenantGoogleSignInPolicy
     ) {
         this.accountScopes = accountScopes;
         this.tenantSessions = tenantSessions;
@@ -74,6 +80,7 @@ public class GoogleAuthController {
         this.userService = userService;
         this.tokenIssuer = tokenIssuer;
         this.demoAccountService = demoAccountService;
+        this.tenantGoogleSignInPolicy = tenantGoogleSignInPolicy;
     }
 
     @Operation(
@@ -82,6 +89,10 @@ public class GoogleAuthController {
     )
     @PostMapping("/google")
     public ResponseEntity<TokenIssuer.TokenPair> googleLogin(@RequestBody GoogleLoginVM googleLoginVM) {
+        TenantContext context = TenantContextHolder.current().orElse(null);
+        if (context != null && context.isTenant() && !tenantGoogleSignInPolicy.enabled(context)) {
+            return ResponseEntity.notFound().build();
+        }
         if (!googleIdTokenService.isConfigured()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }

@@ -13,9 +13,17 @@ public record OrgSettingsDTO(General general, Security security, List<String> lo
     public record Bounds(int sessionTimeoutMin, int sessionTimeoutMax, int passwordMinFloor, int passwordMinCeiling) {}
 
     /** {@code twoStepRequired}: gap D-2, every member gets an emailed code after the password; {@code twoStepRememberDays} is the platform's setting (read-only here). */
-    public record Security(Integer sessionTimeoutMinutes, Integer passwordMinLength, Bounds bounds, int reasonMinChars, boolean twoStepRequired, int twoStepRememberDays) {
+    public record Security(Integer sessionTimeoutMinutes, Integer passwordMinLength, Bounds bounds, int reasonMinChars, boolean twoStepRequired, int twoStepRememberDays, boolean googleSignIn, boolean googleOriginRegistered) {
         public Security(Integer sessionTimeoutMinutes, Integer passwordMinLength, Bounds bounds, int reasonMinChars) {
-            this(sessionTimeoutMinutes, passwordMinLength, bounds, reasonMinChars, false, 0);
+            this(sessionTimeoutMinutes, passwordMinLength, bounds, reasonMinChars, false, 0, false, false);
+        }
+
+        public Security(Integer sessionTimeoutMinutes, Integer passwordMinLength, Bounds bounds, int reasonMinChars, boolean twoStepRequired, int twoStepRememberDays) {
+            this(sessionTimeoutMinutes, passwordMinLength, bounds, reasonMinChars, twoStepRequired, twoStepRememberDays, false, false);
+        }
+
+        public Security(Integer sessionTimeoutMinutes, Integer passwordMinLength, Bounds bounds, int reasonMinChars, boolean twoStepRequired, int twoStepRememberDays, boolean googleSignIn) {
+            this(sessionTimeoutMinutes, passwordMinLength, bounds, reasonMinChars, twoStepRequired, twoStepRememberDays, googleSignIn, false);
         }
     }
 }

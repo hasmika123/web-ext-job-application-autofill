@@ -51,6 +51,16 @@ public class OrgSecurityPolicy {
             .orElse(false);
     }
 
+    /** X3.7: whether the organization has opted into Google sign-in; the hostname registration is checked separately. */
+    public boolean googleSignInEnabled(Long orgId) {
+        if (orgId == null) return false;
+        return orgSettings
+            .findByOrgIdAndSettingKey(orgId, EnterpriseSettingKeys.ORG_SECURITY_GOOGLE_SIGNIN)
+            .map(OrgSetting::getValueJson)
+            .map(v -> "true".equals(v == null ? "" : v.strip().toLowerCase(java.util.Locale.ROOT)))
+            .orElse(false);
+    }
+
     /** Gap D-2: days a browser stays remembered after the second step (0 = never). */
     public int twoStepRememberDays() {
         return Math.max(0, settings.getInt(EnterpriseSettingKeys.ORG_SECURITY_TWO_STEP_REMEMBER_DAYS));

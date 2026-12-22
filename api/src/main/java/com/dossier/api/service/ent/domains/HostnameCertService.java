@@ -31,11 +31,17 @@ public class HostnameCertService {
     private final OrgHostnameRepository hostnames;
     private final HostnameProbe probe;
     private final OrgAuditService audit;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private HostnameFailureNotifier failureNotifier;
 
     public HostnameCertService(OrgHostnameRepository hostnames, HostnameProbe probe, OrgAuditService audit) {
         this.hostnames = hostnames;
         this.probe = probe;
         this.audit = audit;
+    }
+
+    void setFailureNotifier(HostnameFailureNotifier failureNotifier) {
+        this.failureNotifier = failureNotifier;
     }
 
     /** The edge asked (and was allowed) to issue a certificate for {@code rawHost}. Never throws: the ask must answer whatever happens here. */
@@ -72,7 +78,9 @@ public class HostnameCertService {
         Instant asked = h.getLastAskAt() != null ? h.getLastAskAt() : h.getActivatedAt();
         if (h.getCertState() == HostnameCertState.REQUESTED && asked != null && !asked.plus(GIVE_UP_AFTER).isAfter(now)) {
             h.setCertState(HostnameCertState.FAILED);
-            h.setLastCheckResult(("CERT_FAILED:" + ("TLS".equals(r.error()) ? "TLS" : "UNREACHABLE")));
+            String reason = "TLS".equals(r.error()) ? "TLS" : "UNREACHABLE";
+            h.setLastCheckResult("CERT_FAILED:" + reason);
+            if (failureNotifier != null) failureNotifier.certificateFailure(h, reason, now);
         }
         hostnames.saveAndFlush(h);
         return h.getCertState().name();

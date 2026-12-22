@@ -35,6 +35,7 @@ const instructions = {
     { type: "CNAME", name: "careers.acme.com", value: "edge.kiwiply.com", purpose: "TRAFFIC" },
   ],
   proxyWarning: "Keep the records DNS-only.",
+  caaNote: 'If your zone has CAA records, add: careers.acme.com CAA 0 issue "letsencrypt.org".',
   ttlHint: "Changes usually show within minutes.",
 };
 

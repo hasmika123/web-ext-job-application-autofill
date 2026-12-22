@@ -327,7 +327,9 @@ function Records({ ins }: { ins: DomainInstructions }) {
         </table>
       </div>
       {ins.apex ? <p className="text-[12px] text-muted">This is a root domain, which can&apos;t use a CNAME, so it points at our address directly. A subdomain such as careers.yourcompany.com is easier to keep working.</p> : null}
-      <p className="text-[12px] text-muted">{ins.proxyWarning} {ins.ttlHint}</p>
+      <p className="text-[12px] text-muted">{ins.proxyWarning}</p>
+      <p className="text-[12px] text-muted">{ins.caaNote}</p>
+      <p className="text-[12px] text-muted">{ins.ttlHint}</p>
     </div>
   );
 }

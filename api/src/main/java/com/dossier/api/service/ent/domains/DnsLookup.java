@@ -3,7 +3,7 @@ package com.dossier.api.service.ent.domains;
 import java.util.List;
 
 /**
- * The three DNS questions the custom-domain checks ask (docs/enterprise-v2/10-domain-routing.md s4.1). An interface so tests never touch the network;
+ * The DNS questions the custom-domain checks ask (docs/enterprise-v2/10-domain-routing.md s4.1-s4.2). An interface so tests never touch the network;
  * {@link DnsjavaLookup} answers for real.
  */
 public interface DnsLookup {
@@ -39,4 +39,7 @@ public interface DnsLookup {
     Answer cname(String name);
 
     Answer a(String name);
+
+    /** CAA values in the form {@code flags tag value}; used only for Let's Encrypt diagnostics, never ownership. */
+    Answer caa(String name);
 }

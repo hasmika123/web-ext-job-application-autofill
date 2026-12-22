@@ -11,6 +11,8 @@ describe("domain check words", () => {
     expect(say("CNAME_MISSING")).toBe("Point careers.acme.com at edge.kiwiply.com with a CNAME record.");
     expect(say("CNAME_WRONG_TARGET:acme.herokudns.com")).toBe("careers.acme.com currently points at acme.herokudns.com. Change it to edge.kiwiply.com.");
     expect(say("A_WRONG_IP:1.2.3.4")).toBe("careers.acme.com points at 1.2.3.4. It needs to point at 74.208.212.158.");
+    expect(say("PROXIED")).toMatch(/DNS-only/);
+    expect(say("CAA_BLOCKS_LE")).toMatch(/CAA records don't allow Let's Encrypt/);
     expect(say("DNS_ERROR:timed out")).toMatch(/couldn't reach your DNS provider/);
     expect(say(null)).toBeNull();
   });
@@ -18,6 +20,7 @@ describe("domain check words", () => {
   it("A4b: a failed certificate and the main-address refusal are explained", () => {
     expect(say("CERT_FAILED:UNREACHABLE")).toMatch(/couldn't reach the address/);
     expect(say("CERT_FAILED:TLS")).toMatch(/DNS-only/);
+    expect(say("CERT_FAILED:CAA")).toMatch(/CAA records don't allow Let's Encrypt/);
     expect(errorText({ status: 409, code: "HOST_NOT_LIVE", message: "x" })).toMatch(/Only a live address with its certificate/);
   });
 

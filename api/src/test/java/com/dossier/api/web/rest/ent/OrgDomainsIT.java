@@ -45,6 +45,7 @@ class OrgDomainsIT extends MemberItSupport {
 
         static final Map<String, List<String>> TXT = new ConcurrentHashMap<>();
         static final Map<String, List<String>> CNAME = new ConcurrentHashMap<>();
+        static final Map<String, List<String>> CAA = new ConcurrentHashMap<>();
         /** Hosts whose HTTPS the scripted certificate probe sees live (A4b). */
         static final java.util.Set<String> LIVE = ConcurrentHashMap.newKeySet();
 
@@ -72,6 +73,11 @@ class OrgDomainsIT extends MemberItSupport {
                 public Answer a(String name) {
                     return Answer.of(List.of());
                 }
+
+                @Override
+                public Answer caa(String name) {
+                    return Answer.of(CAA.getOrDefault(name, List.of()));
+                }
             };
         }
     }
@@ -93,6 +99,7 @@ class OrgDomainsIT extends MemberItSupport {
     void forgetDns() {
         ScriptedDns.TXT.clear();
         ScriptedDns.CNAME.clear();
+        ScriptedDns.CAA.clear();
         ScriptedDns.LIVE.clear();
     }
 
@@ -125,6 +132,7 @@ class OrgDomainsIT extends MemberItSupport {
         assertThat(ins.path("records").get(0).path("name").asText()).isEqualTo("_kiwiply-verify." + host);
         assertThat(ins.path("records").get(1).path("type").asText()).isEqualTo("CNAME");
         assertThat(ins.path("records").get(1).path("value").asText()).isEqualTo("edge.kiwiply.com");
+        assertThat(ins.path("caaNote").asText()).contains("letsencrypt.org");
 
         JsonNode missing = json(call(login("owner"), post(url("/" + id + "/verify"))));
         assertThat(missing.path("status").asText()).isEqualTo("PENDING");

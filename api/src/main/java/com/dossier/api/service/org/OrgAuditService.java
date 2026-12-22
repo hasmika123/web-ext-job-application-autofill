@@ -133,6 +133,8 @@ public class OrgAuditService {
     public static final String BILLING_PAYMENT_LATE = "BILLING_PAYMENT_LATE";
     public static final String ADMIN_HOSTNAME_SUSPEND = "ADMIN_HOSTNAME_SUSPEND";
     public static final String ADMIN_HOSTNAME_RESUME = "ADMIN_HOSTNAME_RESUME";
+    /** X3.7: the platform admin registered or withdrew a tenant hostname as a Google GIS origin. */
+    public static final String ADMIN_GOOGLE_ORIGIN = "ADMIN_GOOGLE_ORIGIN";
     public static final String ADMIN_ACCOUNT_MIGRATE = "ADMIN_ACCOUNT_MIGRATE";
     public static final String TARGET_HOSTNAME = "HOSTNAME";
     /** X1.5: correct credentials on this organization's host by someone with no active seat (recorded in the tenant's own trail). */

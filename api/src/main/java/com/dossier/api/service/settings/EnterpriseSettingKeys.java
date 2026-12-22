@@ -60,8 +60,12 @@ public final class EnterpriseSettingKeys {
     /** Custom domains (CUSTOM-DOMAINS-BUILD.md, gap A4): what a customer's DNS must point at, and the per-organization cap. */
     public static final String DOMAINS_EDGE_CNAME = "enterprise.domains.edge_cname";
     public static final String DOMAINS_EDGE_IPV4 = "enterprise.domains.edge_ipv4";
+    public static final String DOMAINS_PROXY_RANGES = "enterprise.domains.proxy_ranges";
     public static final String DOMAINS_AUTO_ACTIVATE = "enterprise.domains.auto_activate";
     public static final String DOMAINS_MAX_CUSTOM = "enterprise.domains.max_custom";
+    /** Organization routing choices from 10-domain-routing.md section 6; read from org_setting with safe defaults. */
+    public static final String ORG_DOMAINS_REDIRECT_NON_PRIMARY = "org.domains.redirect_non_primary";
+    public static final String ORG_DOMAINS_SUBDOMAIN_MODE = "org.domains.subdomain_mode";
     public static final String ORG_INVITE_REQUIRE_EMAIL_MATCH = "org.invite.require_email_match";
     /**
      * Decision O4 (docs/enterprise-v2/19, phase S1): master switch of separate enterprise accounts. Off (default): every account is a personal
@@ -127,6 +131,8 @@ public final class EnterpriseSettingKeys {
      * org_setting ({@code "true"} = on), set by its Org Admin on the Security tab, never in the global registry. Absent = off.
      */
     public static final String ORG_SECURITY_TWO_STEP_REQUIRED = "org.security.two_step_required";
+    /** X3.7: an organization may offer Google sign-in only after Kiwiply registers the tenant origin. Absent = off. */
+    public static final String ORG_SECURITY_GOOGLE_SIGNIN = "org.security.google_signin";
     /** Gap D-2 (platform): days a browser stays remembered after the second step; 0 = never remember (a code on every sign-in). */
     public static final String ORG_SECURITY_TWO_STEP_REMEMBER_DAYS = "org.security.two_step_remember_days";
     /** Gap D-2 (platform): minutes an emailed sign-in code stays valid. */
@@ -212,6 +218,8 @@ public final class EnterpriseSettingKeys {
      * the source of truth and the two must be kept in step (documented in DEPLOY.md and web/.env.example).
      */
     public static final String DEFAULT_TENANT_BASE_DOMAINS = "[\"kiwiply.com\"]";
+    public static final String DEFAULT_PROXY_RANGES =
+        "[\"103.21.244.0/22\",\"103.22.200.0/22\",\"103.31.4.0/22\",\"104.16.0.0/13\",\"104.24.0.0/14\",\"108.162.192.0/18\",\"131.0.72.0/22\",\"141.101.64.0/18\",\"162.158.0.0/15\",\"172.64.0.0/13\",\"173.245.48.0/20\",\"188.114.96.0/20\",\"190.93.240.0/20\",\"197.234.240.0/22\",\"198.41.128.0/17\"]";
 
     public static final String DEFAULT_CONSUMER_DOMAINS = "[\"gmail.com\",\"googlemail.com\",\"yahoo.com\",\"hotmail.com\",\"outlook.com\",\"live.com\",\"icloud.com\",\"me.com\",\"aol.com\",\"proton.me\",\"protonmail.com\",\"gmx.com\",\"mail.com\"]";
     public static final String DEFAULT_MARKETER_VISIBILITY_AREAS = "[\"PROFILE_CONTACT\",\"RESUMES\",\"APPLICATIONS\",\"INTERVIEWS\",\"SUBMISSIONS\"]";
@@ -254,6 +262,9 @@ public final class EnterpriseSettingKeys {
         k.add(new Key(BILLING_STRIPE_ENABLED, Type.BOOL, "false", null, null, null, "Organization billing with Stripe (ORG-BILLING-BUILD.md step 2): when on and a Stripe key is configured, starting billing for an organization creates its Stripe customer and puts the setup fee (when it is owed and priced) on its first invoice. Off = billing stays local: nothing is sent to Stripe and nothing is charged.", null, Risk.HIGH));
         k.add(new Key(DOMAINS_EDGE_CNAME, Type.STRING, "edge.kiwiply.com", null, null, null, "Custom domains: the name a customer's domain must CNAME to (shown on the Domains page, checked by the verifier).", null, Risk.HIGH));
         k.add(new Key(DOMAINS_EDGE_IPV4, Type.STRING, "74.208.212.158", null, null, null, "Custom domains: the edge's IPv4 address, for a domain that cannot use a CNAME (an apex such as acme.com).", null, Risk.HIGH));
+        k.add(new Key(DOMAINS_PROXY_RANGES, Type.JSON, DEFAULT_PROXY_RANGES, null, null, null,
+            "Custom domains: IPv4 CIDR ranges that indicate a DNS proxy (orange cloud) during certificate diagnostics. Defaults to Cloudflare's published ranges.",
+            EnterpriseSettingKeys::proxyRanges, Risk.LOW));
         k.add(new Key(DOMAINS_AUTO_ACTIVATE, Type.BOOL, "true", null, null, null, "Custom domains: a domain whose DNS checks pass goes live at once. Off = an org admin activates it.", null, Risk.MEDIUM));
         integer(k, DOMAINS_MAX_CUSTOM, 5, 0, 50, Risk.LOW, "Custom domains: the most an organization may add (removed ones do not count).");
         integer(k, DOMAINS_RECHECK_HOURS, 24, 1, 168, Risk.LOW, "Custom domains: hours between ownership re-checks of a live domain.");
@@ -441,6 +452,15 @@ public final class EnterpriseSettingKeys {
         for (JsonNode e : n) {
             if (!e.isTextual() || e.textValue().length() > 253 || !HOSTNAME.matcher(e.textValue()).matches()) return false;
         }
+        return true;
+    }
+
+    /** A JSON list of IPv4 CIDR ranges used only for the custom-domain proxy diagnostic. */
+    static boolean proxyRanges(JsonNode n) {
+        if (n == null || !n.isArray() || n.isEmpty() || n.size() > 100) return false;
+        Set<String> seen = new java.util.HashSet<>();
+        Pattern cidr = Pattern.compile("(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}/(?:[0-9]|[12][0-9]|3[0-2])");
+        for (JsonNode e : n) if (!e.isTextual() || !cidr.matcher(e.textValue()).matches() || !seen.add(e.textValue())) return false;
         return true;
     }
 

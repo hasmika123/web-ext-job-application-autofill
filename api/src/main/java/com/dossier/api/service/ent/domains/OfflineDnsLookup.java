@@ -25,4 +25,9 @@ public class OfflineDnsLookup implements DnsLookup {
     public Answer a(String name) {
         return Answer.of(Outcome.NODATA);
     }
+
+    @Override
+    public Answer caa(String name) {
+        return Answer.of(Outcome.NODATA);
+    }
 }

@@ -80,6 +80,8 @@ public class AdminAuditService {
     public static final String ORG_RESUME = "ORG_RESUME";
     /** CUSTOM-DOMAINS-BUILD.md (A4b): the platform admin re-ran an address's DNS check and certificate probe. */
     public static final String DOMAIN_RECHECK = "DOMAIN_RECHECK";
+    /** X3.7: a platform admin registered or withdrew a hostname as a Google GIS origin. */
+    public static final String DOMAIN_GOOGLE_ORIGIN = "DOMAIN_GOOGLE_ORIGIN";
     public static final String ORG_HOSTNAME_SUSPEND = "ORG_HOSTNAME_SUSPEND";
     public static final String ORG_HOSTNAME_RESUME = "ORG_HOSTNAME_RESUME";
     /** Decision O4, S10: seats of a SHARED organization moved from personal accounts to new enterprise accounts. */

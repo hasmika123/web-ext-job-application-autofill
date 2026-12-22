@@ -71,7 +71,7 @@ public class OrgDomainService {
 
     public record DnsRecord(String type, String name, String value, String purpose) {}
 
-    public record Instructions(String hostname, boolean apex, List<DnsRecord> records, String proxyWarning, String ttlHint) {}
+    public record Instructions(String hostname, boolean apex, List<DnsRecord> records, String proxyWarning, String caaNote, String ttlHint) {}
 
     public record Overview(List<Domain> domains, int maxCustom, int customCount, String edgeName, String edgeIp, boolean autoActivate) {}
 
@@ -88,6 +88,8 @@ public class OrgDomainService {
     private final ConsultantAccess access;
     private final SettingsService settings;
     private final OrgAuditService audit;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private HostnameFailureNotifier failureNotifier;
     private Clock clock = Clock.systemUTC();
 
     public OrgDomainService(
@@ -145,6 +147,7 @@ public class OrgDomainService {
             apex,
             records,
             "Keep the records DNS-only (no proxy, the grey cloud on Cloudflare): a proxied record stops the certificate from being issued.",
+            "If your zone has CAA records, add: " + h.getHostname() + " CAA 0 issue \"letsencrypt.org\".",
             "Changes usually show within minutes; some providers take up to 24 hours."
         );
     }
@@ -316,7 +319,11 @@ public class OrgDomainService {
                     h.setFailingSince(null);
                     return hostnames.saveAndFlush(h).getStatus().name();
                 }
-                if (h.getFailingSince() == null) h.setFailingSince(now);
+                boolean newlyFailing = h.getFailingSince() == null;
+                if (newlyFailing) {
+                    h.setFailingSince(now);
+                    if (failureNotifier != null) failureNotifier.dnsFailure(h, r.code(), now);
+                }
                 Duration grace = Duration.ofHours(settings.getInt(EnterpriseSettingKeys.DOMAINS_GRACE_HOURS_BEFORE_SUSPEND));
                 if (h.getFailingSince().plus(grace).isAfter(now) || h.isPrimary()) return hostnames.saveAndFlush(h).getStatus().name();
                 h.setStatus(OrgHostnameStatus.SUSPENDED);

@@ -10,10 +10,12 @@ beforeEach(() => clearTenantCache());
 type Call = { url: string; headers: Record<string, string>; body?: string };
 let calls: Call[] = [];
 let refreshAnswer: (call: Call) => Response = () => new Response("{}", { status: 401 });
+let tenantBody: Record<string, unknown>;
 
 function stubApi(enterprise: boolean) {
   calls = [];
   refreshAnswer = () => new Response("{}", { status: 401 });
+  tenantBody = { kind: "TENANT", displayName: "Tenant" };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: { headers?: Record<string, string>; body?: string }) => {
@@ -22,7 +24,7 @@ function stubApi(enterprise: boolean) {
       if (call.url.endsWith("/api/config/public")) return Response.json({ orgs: true, demo: false, enterprise });
       if (call.url.endsWith("/api/refresh")) return refreshAnswer(call);
       const host = call.headers["X-Kiwiply-Host"];
-      return host === "acme.localhost" || host === "beta.localhost" ? Response.json({ kind: "TENANT", displayName: "Tenant" }) : new Response("{}", { status: 404 });
+      return host === "acme.localhost" || host === "beta.localhost" ? Response.json(tenantBody) : new Response("{}", { status: 404 });
     }),
   );
 }
@@ -126,6 +128,23 @@ describe("tenant login-first routing (X2.6)", () => {
       const res = await proxy(req(p, "acme.localhost"));
       expect(location(res), p).toBeNull();
       expect(rewritten(res), p).toContain(`/_t${p}`);
+    }
+  });
+
+  it("redirects ordinary page traffic from a non-primary host with 308, but keeps auth and well-known paths local", async () => {
+    stubApi(true);
+    tenantBody = { kind: "TENANT", displayName: "Tenant", primaryHost: "acme.localhost", redirect: true };
+    const page = await proxy(req("/w/admin?tab=2", "beta.localhost", signedIn));
+    expect(page.status).toBe(308);
+    expect(location(page)).toBe("http://acme.localhost/w/admin?tab=2");
+
+    const head = await proxy(req("/w/admin", "beta.localhost", {}, "HEAD"));
+    expect(head.status).toBe(308);
+    expect(location(head)).toBe("http://acme.localhost/w/admin");
+
+    for (const path of ["/login", "/forgot-password", "/reset-password", "/account/activate", "/join/t/abc", "/.well-known/acme-challenge/token"]) {
+      const local = await proxy(req(path, "beta.localhost"));
+      expect(location(local), path).toBeNull();
     }
   });
 

@@ -1,10 +1,16 @@
 package com.dossier.api.service.ent;
 
 import com.dossier.api.domain.ent.OrgBranding;
+import com.dossier.api.domain.ent.OrgHostname;
+import com.dossier.api.domain.enumeration.HostnameCertState;
 import com.dossier.api.domain.enumeration.OrgBrandingTheme;
+import com.dossier.api.domain.enumeration.OrgHostnameKind;
+import com.dossier.api.domain.enumeration.OrgHostnameStatus;
 import com.dossier.api.domain.org.Organization;
 import com.dossier.api.repository.ent.OrgBrandingRepository;
+import com.dossier.api.repository.ent.OrgHostnameRepository;
 import com.dossier.api.repository.org.OrganizationRepository;
+import com.dossier.api.service.GoogleIdTokenService;
 import com.dossier.api.service.dto.ent.PublicTenantDTO;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -32,15 +38,58 @@ public class PublicTenantService {
     private final OrganizationRepository organizations;
     private final OrgBrandingRepository brandings;
     private final ObjectMapper mapper;
+    private final OrgHostnameRepository hostnames;
+    private final OrgDomainRoutingSettings routing;
+    private final GoogleIdTokenService googleIdTokens;
+    private final TenantGoogleSignInPolicy googleSignInPolicy;
 
     // Gap D-2: whether the organization requires two-step sign-in (the login says so). Optional: absent = never.
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.dossier.api.service.ent.settings.OrgSecurityPolicy orgSecurity;
 
     public PublicTenantService(OrganizationRepository organizations, OrgBrandingRepository brandings, ObjectMapper mapper) {
+        this(organizations, brandings, mapper, null, null, null, null);
+    }
+
+    public PublicTenantService(
+        OrganizationRepository organizations,
+        OrgBrandingRepository brandings,
+        ObjectMapper mapper,
+        OrgHostnameRepository hostnames,
+        OrgDomainRoutingSettings routing
+    ) {
+        this(organizations, brandings, mapper, hostnames, routing, null, null);
+    }
+
+    /** Compatibility constructor for small hand-wired tests that predate the tenant Google policy. */
+    public PublicTenantService(
+        OrganizationRepository organizations,
+        OrgBrandingRepository brandings,
+        ObjectMapper mapper,
+        OrgHostnameRepository hostnames,
+        OrgDomainRoutingSettings routing,
+        GoogleIdTokenService googleIdTokens
+    ) {
+        this(organizations, brandings, mapper, hostnames, routing, googleIdTokens, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PublicTenantService(
+        OrganizationRepository organizations,
+        OrgBrandingRepository brandings,
+        ObjectMapper mapper,
+        OrgHostnameRepository hostnames,
+        OrgDomainRoutingSettings routing,
+        GoogleIdTokenService googleIdTokens,
+        TenantGoogleSignInPolicy googleSignInPolicy
+    ) {
         this.organizations = organizations;
         this.brandings = brandings;
         this.mapper = mapper;
+        this.hostnames = hostnames;
+        this.routing = routing;
+        this.googleIdTokens = googleIdTokens;
+        this.googleSignInPolicy = googleSignInPolicy;
     }
 
     /** The public view for a TENANT context; empty when the context is not a tenant or its organization is gone. */
@@ -51,13 +100,41 @@ public class PublicTenantService {
         if (org == null) return Optional.empty();
         OrgBranding published = brandings.findByOrgId(org.getId()).filter(b -> b.getPublishedAt() != null).orElse(null);
         String displayName = org.getDisplayName() != null && !org.getDisplayName().isBlank() ? org.getDisplayName() : org.getName();
+        String primaryHost = primaryHost(org.getId());
         return Optional.of(new PublicTenantDTO(
             "TENANT",
             displayName,
             branding(published, org.getConfigVersion()),
-            // password only; mfaRequired = the organization requires two-step sign-in (gap D-2), so the login can say a code will follow
-            new PublicTenantDTO.Login(true, false, orgSecurity != null && orgSecurity.twoStepRequired(org.getId()), false)
+            new PublicTenantDTO.Login(true, googleEnabled(context), orgSecurity != null && orgSecurity.twoStepRequired(org.getId()), false),
+            primaryHost,
+            shouldRedirect(context, primaryHost)
         ));
+    }
+
+    /** Kept public for the auth controller so the button and the POST endpoint share one policy. */
+    public boolean googleEnabled(TenantContext context) {
+        if (googleSignInPolicy != null) return googleSignInPolicy.enabled(context);
+        // Legacy hand-wired unit constructors do not have the policy bean; production uses the autowired constructor above.
+        return googleIdTokens != null && googleIdTokens.isConfigured();
+    }
+
+    private String primaryHost(Long orgId) {
+        if (hostnames == null) return null;
+        return hostnames.findPrimaryByOrgId(orgId).filter(this::usablePrimary).map(OrgHostname::getHostname).orElse(null);
+    }
+
+    private boolean usablePrimary(OrgHostname hostname) {
+        if (hostname.getStatus() != OrgHostnameStatus.ACTIVE) return false;
+        return hostname.getKind() == OrgHostnameKind.SUBDOMAIN || hostname.getCertState() == HostnameCertState.ISSUED;
+    }
+
+    private boolean shouldRedirect(TenantContext context, String primaryHost) {
+        if (primaryHost == null || context.host() == null || primaryHost.equalsIgnoreCase(context.host())) return false;
+        if (routing != null && !routing.redirectNonPrimary(context.orgId())) return false;
+        if (hostnames == null || context.hostnameId() == null) return routing != null && routing.redirectSubdomain(context.orgId());
+        OrgHostname current = hostnames.findByOrgIdAndId(context.orgId(), context.hostnameId()).orElse(null);
+        if (current == null) return false;
+        return current.getKind() != OrgHostnameKind.SUBDOMAIN || (routing != null && routing.redirectSubdomain(context.orgId()));
     }
 
     /**

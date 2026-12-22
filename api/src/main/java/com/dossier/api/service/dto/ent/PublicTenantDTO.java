@@ -10,10 +10,10 @@ import java.util.Map;
  * short-lived URLs for the organization's logo, favicon and banner.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record PublicTenantDTO(String kind, String displayName, Branding branding, Login login) {
+public record PublicTenantDTO(String kind, String displayName, Branding branding, Login login, String primaryHost, Boolean redirect) {
 
     public static PublicTenantDTO platform() {
-        return new PublicTenantDTO("PLATFORM", null, null, null);
+        return new PublicTenantDTO("PLATFORM", null, null, null, null, null);
     }
 
     /** Published branding. Colours are {@code #rrggbb}; {@code theme} is LIGHT, DARK or SYSTEM; every field may be null. */

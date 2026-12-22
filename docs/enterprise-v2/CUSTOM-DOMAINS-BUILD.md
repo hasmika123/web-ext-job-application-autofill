@@ -85,10 +85,17 @@ Lookups go through **dnsjava 3.6.2** (approved in doc 10 §4.1): system resolver
 
 **Schema:** additive `20261203010000_ent_domain_certs.xml` adds `org_hostname.last_ask_at`, `cert_issued_at` and `cert_checked_at`.
 
-**Not in A4b** (later, when needed):
-- redirecting the other addresses to the main one (`org.domains.redirect_non_primary`, doc 10 §6), and `subdomain_mode`;
-- the proxy (orange cloud) and CAA hints (doc 10 §4.2);
-- notifications to `domains.manage` members when a domain fails;
+## A4c: custom-domain leftovers (6.7)
+
+The three customer-facing leftovers from A4b are now implemented locally:
+
+- non-primary custom-domain page requests can return a tenant-safe `308` to the usable primary host; APIs, assets, authentication helpers, and `/.well-known/*` remain on the address the visitor requested. The organization's subdomain remains reachable by default, with organization settings available for an explicit redirect policy;
+- the verifier keeps proxy and CAA findings advisory, reports `PROXIED` and `CAA_BLOCKS_LE`, and the setup instructions give the DNS-only and Let's Encrypt CAA fixes;
+- the first DNS failure and first certificate failure notify active `domains.manage` members through the locked organization-domain notification kind, with an organization-branded email and a dedupe key tied to the failure transition.
+
+Focused web tests pass. Full API execution still depends on the repository-wide compile becoming green; the current checkout stops earlier on the unrelated missing `OrgLicenseCatalog` type. The edge/server deployment and a live DNS/TLS run remain follow-ups.
+
+**Still not in A4c:**
 - the Let's Encrypt weekly counter and the ask-rate alert (doc 10 §7).
 
 ## A6 + D8: the organization's own extension (this PR)

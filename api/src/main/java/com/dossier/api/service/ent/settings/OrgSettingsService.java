@@ -6,6 +6,8 @@ import com.dossier.api.domain.org.Organization;
 import com.dossier.api.repository.ent.OrgSettingRepository;
 import com.dossier.api.repository.org.OrganizationRepository;
 import com.dossier.api.service.ResumeBuilderSettings;
+import com.dossier.api.service.ent.TenantContextHolder;
+import com.dossier.api.service.ent.TenantGoogleSignInPolicy;
 import com.dossier.api.service.dto.ent.OrgSettingsDTO;
 import com.dossier.api.service.org.OrgAuditService;
 import com.dossier.api.service.org.OrgException;
@@ -40,7 +42,7 @@ public class OrgSettingsService {
 
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@,;<>\"]{1,64}@[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$");
     private static final Set<String> GENERAL_KEYS = Set.of("displayName", "timeZone", "locale", "contactEmail");
-    private static final Set<String> SECURITY_KEYS = Set.of("sessionTimeoutMinutes", "passwordMinLength", "twoStepRequired", "reason");
+    private static final Set<String> SECURITY_KEYS = Set.of("sessionTimeoutMinutes", "passwordMinLength", "twoStepRequired", "googleSignIn", "reason");
     public static final String DEFAULT_LOCALE = "en";
     static final int REASON_MAX = 300;
 
@@ -50,6 +52,7 @@ public class OrgSettingsService {
     private final OrgSecurityPolicy security;
     private final OrgAuditService audit;
     private final ObjectMapper mapper;
+    private final TenantGoogleSignInPolicy googleSignInPolicy;
 
     public OrgSettingsService(
         OrganizationRepository organizations,
@@ -57,7 +60,8 @@ public class OrgSettingsService {
         ResumeBuilderSettings settings,
         OrgSecurityPolicy security,
         OrgAuditService audit,
-        ObjectMapper mapper
+        ObjectMapper mapper,
+        TenantGoogleSignInPolicy googleSignInPolicy
     ) {
         this.organizations = organizations;
         this.orgSettings = orgSettings;
@@ -65,6 +69,7 @@ public class OrgSettingsService {
         this.security = security;
         this.audit = audit;
         this.mapper = mapper;
+        this.googleSignInPolicy = googleSignInPolicy;
     }
 
     /** The organization's contact / support e-mail set on the Settings page, or null. Read by the policy pages (the support page shows it). */
@@ -152,7 +157,16 @@ public class OrgSettingsService {
             newTwoStep = t.booleanValue();
             touchTwoStep = newTwoStep != oldTwoStep;
         }
-        if (!touchTimeout && !touchMin && !touchTwoStep) return view(org); // nothing changes: no reason needed, nothing audited
+        boolean oldGoogleSignIn = security.googleSignInEnabled(org.getId());
+        boolean touchGoogleSignIn = false;
+        boolean newGoogleSignIn = oldGoogleSignIn;
+        if (body.has("googleSignIn")) {
+            JsonNode g = body.get("googleSignIn");
+            if (g == null || !g.isBoolean()) throw OrgException.invalid("googleSignIn", "must be true or false");
+            newGoogleSignIn = g.booleanValue();
+            touchGoogleSignIn = newGoogleSignIn != oldGoogleSignIn;
+        }
+        if (!touchTimeout && !touchMin && !touchTwoStep && !touchGoogleSignIn) return view(org); // nothing changes: no reason needed, nothing audited
         String reason = cleanReason(body.get("reason"));
         List<String> parts = new ArrayList<>();
         if (touchTimeout) {
@@ -166,6 +180,10 @@ public class OrgSettingsService {
         if (touchTwoStep) {
             upsert(me, EnterpriseSettingKeys.ORG_SECURITY_TWO_STEP_REQUIRED, String.valueOf(newTwoStep));
             parts.add("twoStepRequired old=" + oldTwoStep + " new=" + newTwoStep);
+        }
+        if (touchGoogleSignIn) {
+            upsert(me, EnterpriseSettingKeys.ORG_SECURITY_GOOGLE_SIGNIN, String.valueOf(newGoogleSignIn));
+            parts.add("googleSignIn old=" + oldGoogleSignIn + " new=" + newGoogleSignIn);
         }
         audit.record(me, OrgAuditService.ORG_SETTINGS, OrgAuditService.TARGET_ORG, null, org.getId().toString(), "section=security " + String.join("; ", parts) + " reason=" + reason);
         return view(org);
@@ -191,7 +209,9 @@ public class OrgSettingsService {
                 new OrgSettingsDTO.Bounds(b.sessionMin(), b.sessionMax(), b.passwordFloor(), b.passwordCeiling()),
                 security.reasonMinChars(),
                 security.twoStepRequired(id),
-                security.twoStepRememberDays()
+                security.twoStepRememberDays(),
+                security.googleSignInEnabled(id),
+                googleSignInPolicy.originRegistered(TenantContextHolder.current().orElse(null))
             ),
             allowedLocales()
         );

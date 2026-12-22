@@ -20,10 +20,16 @@ import com.dossier.api.domain.enumeration.OrgAccountMode;
 import com.dossier.api.domain.enumeration.OrgMemberStatus;
 import com.dossier.api.domain.enumeration.OrgRole;
 import com.dossier.api.domain.enumeration.OrgStatus;
+import com.dossier.api.domain.ent.OrgHostname;
+import com.dossier.api.domain.ent.OrgSetting;
+import com.dossier.api.domain.enumeration.OrgHostnameKind;
+import com.dossier.api.domain.enumeration.OrgHostnameStatus;
 import com.dossier.api.domain.org.Organization;
 import com.dossier.api.repository.AppSettingRepository;
 import com.dossier.api.repository.AuthorityRepository;
 import com.dossier.api.repository.UserRepository;
+import com.dossier.api.repository.ent.OrgHostnameRepository;
+import com.dossier.api.repository.ent.OrgSettingRepository;
 import com.dossier.api.repository.org.OrgMemberRepository;
 import com.dossier.api.repository.org.OrganizationRepository;
 import com.dossier.api.security.AuthoritiesConstants;
@@ -77,6 +83,8 @@ class ScopedAuthenticationIT {
     @Autowired private AuthorityRepository authorities;
     @Autowired private OrganizationRepository orgs;
     @Autowired private OrgMemberRepository members;
+    @Autowired private OrgHostnameRepository hostnames;
+    @Autowired private OrgSettingRepository orgSettings;
     @Autowired private PasswordEncoder encoder;
     @MockitoBean private MailService mailService;
     @MockitoBean private GoogleIdTokenService google;
@@ -101,6 +109,20 @@ class ScopedAuthenticationIT {
         setting(EnterpriseSettingKeys.FLAG_ENTERPRISE, "{\"on\":true}");
         setting(EnterpriseSettingKeys.FLAG_DOMAINS, "{\"on\":true}");
         setting(EnterpriseSettingKeys.SEPARATE_ACCOUNTS, "true");
+        OrgHostname host = new OrgHostname();
+        host.setOrgId(acme.getId());
+        host.setHostname(ACME_HOST);
+        host.setKind(OrgHostnameKind.SUBDOMAIN);
+        host.setStatus(OrgHostnameStatus.ACTIVE);
+        host.setPrimary(true);
+        host.setGoogleOriginRegistered(true);
+        hostnames.saveAndFlush(host);
+        OrgSetting googleSignIn = new OrgSetting();
+        googleSignIn.setOrgId(acme.getId());
+        googleSignIn.setSettingKey(EnterpriseSettingKeys.ORG_SECURITY_GOOGLE_SIGNIN);
+        googleSignIn.setValueJson("true");
+        googleSignIn.setUpdatedBy("scoped-it");
+        orgSettings.saveAndFlush(googleSignIn);
 
         personal = account("p" + n, email, PERSONAL_PW, null);
         enterpriseLogin = "ent#" + acme.getId() + "#" + email;
@@ -361,6 +383,29 @@ class ScopedAuthenticationIT {
     }
 
     // ---- Google -------------------------------------------------------------------------------------------------------------
+
+    @Test
+    void googleOnATenantHostStaysClosedUntilTheOriginAndOrganizationOptInAreBothPresent() throws Exception {
+        when(google.isConfigured()).thenReturn(true);
+        when(google.verify("tok-gated")).thenReturn(new GoogleIdTokenService.GoogleProfile(email, true, "S", "M"));
+        OrgHostname host = hostnames.findActiveByHostname(ACME_HOST).orElseThrow();
+        host.setGoogleOriginRegistered(false);
+        hostnames.saveAndFlush(host);
+        OrgSetting optIn = orgSettings.findByOrgIdAndSettingKey(acme.getId(), EnterpriseSettingKeys.ORG_SECURITY_GOOGLE_SIGNIN).orElseThrow();
+        optIn.setValueJson("false");
+        orgSettings.saveAndFlush(optIn);
+
+        assertThat(postJson(ACME_HOST, "/api/auth/google", "{\"credential\":\"tok-gated\"}").getResponse().getStatus()).isEqualTo(404);
+
+        host.setGoogleOriginRegistered(true);
+        hostnames.saveAndFlush(host);
+        assertThat(postJson(ACME_HOST, "/api/auth/google", "{\"credential\":\"tok-gated\"}").getResponse().getStatus()).isEqualTo(404);
+
+        optIn = orgSettings.findByOrgIdAndSettingKey(acme.getId(), EnterpriseSettingKeys.ORG_SECURITY_GOOGLE_SIGNIN).orElseThrow();
+        optIn.setValueJson("true");
+        orgSettings.saveAndFlush(optIn);
+        assertThat(postJson(ACME_HOST, "/api/auth/google", "{\"credential\":\"tok-gated\"}").getResponse().getStatus()).isEqualTo(200);
+    }
 
     @Test
     void googleOnATenantHostFindsOnlyTheEnterpriseAccountAndNeverCreatesOne() throws Exception {

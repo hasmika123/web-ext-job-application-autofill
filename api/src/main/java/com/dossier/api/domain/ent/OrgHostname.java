@@ -44,6 +44,10 @@ public class OrgHostname implements Serializable {
     @Column(name = "is_primary", nullable = false)
     private boolean primary;
 
+    /** Platform-admin approval that this host may be used as a Google Identity Services origin. */
+    @Column(name = "google_origin_registered", nullable = false)
+    private boolean googleOriginRegistered;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "verification_method", length = 20)
     private HostnameVerificationMethod verificationMethod;
@@ -121,6 +125,8 @@ public class OrgHostname implements Serializable {
     public void setStatus(OrgHostnameStatus status) { this.status = status; }
     public boolean isPrimary() { return primary; }
     public void setPrimary(boolean primary) { this.primary = primary; }
+    public boolean isGoogleOriginRegistered() { return googleOriginRegistered; }
+    public void setGoogleOriginRegistered(boolean googleOriginRegistered) { this.googleOriginRegistered = googleOriginRegistered; }
     public HostnameVerificationMethod getVerificationMethod() { return verificationMethod; }
     public void setVerificationMethod(HostnameVerificationMethod verificationMethod) { this.verificationMethod = verificationMethod; }
     public String getVerificationToken() { return verificationToken; }

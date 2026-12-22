@@ -1,13 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUrl } from "@/lib/config";
 import { SURFACE_HEADER, isRewriteExempt, isTenantRoutePath, isTenantPublicPath, requestHost, TENANT_HOST_HEADER, TENANT_ROUTE_PREFIX, tenantApiHeaders } from "@/lib/tenant-host";
-import { resolveHost } from "@/lib/tenant";
+import { resolveHost, type PublicTenant } from "@/lib/tenant";
 import { clientIpFromHeaders } from "@/lib/rate-limit";
 import { ACCESS_COOKIE, REFRESH_COOKIE, expiredCookieOptionsFor, sessionCookieNames, sessionCookieOptions, sessionCookieOptionsFor } from "@/lib/cookies";
 import { hasTenantClaim, isExpired, passwordChangeRequired } from "@/lib/jwt-claims";
 import { sameOriginForUnsafe } from "@/lib/origin-check";
 import { setTenantSecurityHeaders } from "@/lib/tenant-headers";
-import { loginRedirectPath } from "@/lib/tenant-urls";
+import { loginRedirectPath, tenantOrigin } from "@/lib/tenant-urls";
 
 /**
  * Transparent session refresh (Next 16 `proxy`, formerly middleware — Node runtime).
@@ -36,7 +36,7 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
   const resolution = await resolveHost(host, clientIpFromHeaders(request.headers));
-  if (resolution.kind !== "PLATFORM") return tenantRequest(request, host, pathname, resolution.kind === "TENANT");
+  if (resolution.kind !== "PLATFORM") return tenantRequest(request, host, pathname, resolution.kind === "TENANT" ? resolution.tenant : null);
   // The auth endpoints manage their own cookies: on the platform the proxy stays out of them exactly as before X2.6, and they carry no
   // host header. A browser-sent one is removed (gap D-3): some of their handlers call the API through serverApiFetch, which forwards
   // that header with the shared secret, so the visitor could otherwise name any tenant to the API.
@@ -98,7 +98,7 @@ async function tenantSession(request: NextRequest, host: string): Promise<Tenant
   return { authed: true, hadCookies, renewed, mustChangePassword: passwordChangeRequired(renewed.accessToken) };
 }
 
-async function tenantRequest(request: NextRequest, host: string, pathname: string, served: boolean) {
+async function tenantRequest(request: NextRequest, host: string, pathname: string, tenant: PublicTenant | null) {
   const withTenantHeaders = (res: NextResponse) => tenantHeaders(res, pathname);
   const notFound = () => withTenantHeaders(new NextResponse("Not Found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } }));
   // T27: a state-changing request must come from this very host (Origin, else Referer); anything else is a generic 404.
@@ -111,7 +111,10 @@ async function tenantRequest(request: NextRequest, host: string, pathname: strin
     return NextResponse.rewrite(url, { request: { headers } });
   };
   // Not a served tenant (unknown host, or the API is down): the tenant layout answers 404 / "try again". No session logic.
-  if (!served) return withTenantHeaders(isRewriteExempt(pathname) ? NextResponse.next({ request: { headers } }) : rewrite());
+  if (!tenant) return withTenantHeaders(isRewriteExempt(pathname) ? NextResponse.next({ request: { headers } }) : rewrite());
+
+  const primaryRedirect = redirectToPrimary(request, host, pathname, tenant);
+  if (primaryRedirect) return withTenantHeaders(primaryRedirect);
 
   // The browser asks `/favicon.ico` on its own (the <link> is per-organization, but a tab, bookmark or history entry asks the bare
   // path): on a served tenant that is the organization's own favicon, never Kiwiply's (`src/app/favicon.ico`).
@@ -123,7 +126,7 @@ async function tenantRequest(request: NextRequest, host: string, pathname: strin
   }
 
   const isAuthApi = pathname === "/api/auth" || pathname.startsWith("/api/auth/");
-  const isStaticOrAsset = pathname.startsWith("/_next/") || pathname.startsWith("/tenant-assets/") || (!pathname.startsWith("/api/") && isRewriteExempt(pathname));
+  const isStaticOrAsset = pathname.startsWith("/_next/") || pathname.startsWith("/tenant-assets/") || pathname.startsWith("/.well-known/") || (!pathname.startsWith("/api/") && isRewriteExempt(pathname));
   // The BFF auth endpoints write the cookies themselves; static files and tenant assets need no session.
   if (isAuthApi || isStaticOrAsset) return withTenantHeaders(NextResponse.next({ request: { headers } }));
 
@@ -177,6 +180,26 @@ async function tenantRequest(request: NextRequest, host: string, pathname: strin
     if (session.renewed.refreshToken) response.cookies.set(names.refresh, session.renewed.refreshToken, opts);
   }
   return withTenantHeaders(response);
+}
+
+/** Move only ordinary page GET/HEAD traffic. Auth helpers, APIs, assets and ACME paths must remain reachable on every host. */
+function redirectToPrimary(request: NextRequest, host: string, pathname: string, tenant: PublicTenant): NextResponse | null {
+  if (tenant.redirect !== true || !tenant.primaryHost || !["GET", "HEAD"].includes(request.method)) return null;
+  if (isTenantRedirectExempt(pathname)) return null;
+  const origin = tenantOrigin(tenant.primaryHost);
+  if (!origin || host === tenant.primaryHost.toLowerCase()) return null;
+  const target = new URL(origin + pathname);
+  target.search = request.nextUrl.search;
+  return NextResponse.redirect(target, 308);
+}
+
+function isTenantRedirectExempt(pathname: string): boolean {
+  if (pathname === "/favicon.ico" || pathname.startsWith("/api/") || pathname === "/api") return true;
+  if (pathname.startsWith("/_next/") || pathname.startsWith("/tenant-assets/") || pathname.startsWith("/.well-known/")) return true;
+  if (isRewriteExempt(pathname)) return true;
+  return ["/login", "/forgot-password", "/reset-password", "/account/activate", "/join", "/change-password", "/verify"].some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
+  );
 }
 
 // ---- the platform (unchanged) ------------------------------------------------------------------------------------------

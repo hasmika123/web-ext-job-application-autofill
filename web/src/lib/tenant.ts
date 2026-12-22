@@ -22,6 +22,10 @@ import { isPlatformHost, normalizeHost, TENANT_HOST_HEADER, tenantApiHeaders } f
 export interface PublicTenant {
   kind: "TENANT";
   displayName: string;
+  /** Canonical live primary host chosen by the API; absent when the organization has no usable main address. */
+  primaryHost?: string | null;
+  /** Whether this request should move page traffic to primaryHost. */
+  redirect?: boolean | null;
   branding?: {
     logoUrl?: string | null;
     faviconUrl?: string | null;

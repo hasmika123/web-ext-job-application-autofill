@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Component;
 import org.xbill.DNS.ARecord;
+import org.xbill.DNS.CAARecord;
 import org.xbill.DNS.CNAMERecord;
 import org.xbill.DNS.ExtendedResolver;
 import org.xbill.DNS.Lookup;
@@ -40,6 +41,11 @@ public class DnsjavaLookup implements DnsLookup {
         return ask(name, Type.A);
     }
 
+    @Override
+    public Answer caa(String name) {
+        return ask(name, Type.CAA);
+    }
+
     private Answer ask(String name, int type) {
         try {
             Lookup lookup = new Lookup(name, type);
@@ -53,6 +59,7 @@ public class DnsjavaLookup implements DnsLookup {
                         if (r instanceof TXTRecord t) out.add(String.join("", t.getStrings()));
                         else if (r instanceof CNAMERecord c) out.add(clean(c.getTarget().toString()));
                         else if (r instanceof ARecord a) out.add(a.getAddress().getHostAddress());
+                        else if (r instanceof CAARecord c) out.add(c.getFlags() + " " + c.getTag() + " \"" + c.getValue() + "\"");
                     }
                     return Answer.of(out);
                 }

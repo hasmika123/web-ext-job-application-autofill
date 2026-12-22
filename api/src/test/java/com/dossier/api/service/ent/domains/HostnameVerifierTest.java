@@ -20,6 +20,7 @@ class HostnameVerifierTest {
         final Map<String, Answer> txt = new HashMap<>();
         final Map<String, Answer> cname = new HashMap<>();
         final Map<String, Answer> a = new HashMap<>();
+        final Map<String, Answer> caa = new HashMap<>();
 
         @Override
         public Answer txt(String name) {
@@ -34,6 +35,11 @@ class HostnameVerifierTest {
         @Override
         public Answer a(String name) {
             return a.getOrDefault(name, Answer.of(Outcome.NODATA));
+        }
+
+        @Override
+        public Answer caa(String name) {
+            return caa.getOrDefault(name, Answer.of(Outcome.NODATA));
         }
     }
 
@@ -85,6 +91,23 @@ class HostnameVerifierTest {
         assertThat(check("nothing.acme.com").code()).isEqualTo("DNS_NXDOMAIN");
         dns.txt.put("_kiwiply-verify.flaky.acme.com", DnsLookup.Answer.error("timed out"));
         assertThat(check("flaky.acme.com").code()).isEqualTo("DNS_ERROR:timed out");
+    }
+
+    @Test
+    void proxyAndCaaFindingsAreAdvisoryAndExplainTheCertificateFix() {
+        dns.txt.put("_kiwiply-verify.careers.acme.com", DnsLookup.Answer.of(List.of("kiwiply-verify=abc123")));
+        dns.cname.put("careers.acme.com", DnsLookup.Answer.of(List.of(EDGE)));
+        dns.a.put("careers.acme.com", DnsLookup.Answer.of(List.of("104.16.0.1")));
+        assertThat(check("careers.acme.com").code()).isEqualTo("PROXIED");
+        assertThat(check("careers.acme.com").ok()).isTrue();
+
+        dns.a.put("careers.acme.com", DnsLookup.Answer.of(List.of(IP)));
+        dns.caa.put("acme.com", DnsLookup.Answer.of(List.of("0 issue \"digicert.com\"")));
+        assertThat(check("careers.acme.com").code()).isEqualTo("CAA_BLOCKS_LE");
+        assertThat(check("careers.acme.com").ok()).isTrue();
+
+        dns.caa.put("acme.com", DnsLookup.Answer.of(List.of("0 issue \"letsencrypt.org\"")));
+        assertThat(check("careers.acme.com").code()).isEqualTo("OK");
     }
 
     @Test
