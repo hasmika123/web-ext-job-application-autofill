@@ -8,12 +8,15 @@ import com.dossier.api.domain.org.OrgMember;
 import com.dossier.api.repository.ApplicationRepository;
 import com.dossier.api.repository.org.OrgMemberRepository;
 import com.dossier.api.service.ApplicationEventRecorded;
+import com.dossier.api.service.ent.TenantScoped;
 import com.dossier.api.service.org.ConsultantProfileLinked;
 import com.dossier.api.service.org.DataShareScopeChanged;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -35,8 +38,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Component
 public class PipelineApplicationLinker {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    @org.springframework.beans.factory.annotation.Qualifier("orgReplayExecutor")
-    private java.util.concurrent.Executor replayExecutor;
+    @Qualifier("orgReplayExecutor")
+    private Executor replayExecutor;
 
 
     private static final Logger LOG = LoggerFactory.getLogger(PipelineApplicationLinker.class);
@@ -78,11 +81,13 @@ public class PipelineApplicationLinker {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, condition = "#event.replaysApplications()")
     public void onShareScopeChanged(DataShareScopeChanged event) {
         if (event == null || !event.replaysApplications()) return;
-        try {
-            replayForMember(event.orgId(), event.memberId(), event.userId());
-        } catch (RuntimeException e) {
-            LOG.warn("Replaying applications for user {} into organization {} failed: {}", event.userId(), event.orgId(), e.toString());
-        }
+        dispatch(TenantScoped.wrap(event.orgId(), () -> {
+            try {
+                replayForMember(event.orgId(), event.memberId(), event.userId());
+            } catch (RuntimeException e) {
+                LOG.warn("Replaying applications for user {} into organization {} failed: {}", event.userId(), event.orgId(), e.toString());
+            }
+        }));
     }
 
     /** Replays a linked consultant's applications when their profile was created after their consent. */
@@ -97,8 +102,7 @@ public class PipelineApplicationLinker {
             }
         });
         // after the committing request has released its connection (OrgReplayExecutorConfiguration); inline only without that executor
-        if (replayExecutor != null) replayExecutor.execute(replay);
-        else replay.run();
+        dispatch(replay);
     }
 
     private void replayForMember(Long orgId, Long memberId, Long expectedUserId) {
@@ -143,5 +147,10 @@ public class PipelineApplicationLinker {
             || status == ApplicationStatus.OFFER
             || status == ApplicationStatus.REJECTED
             || status == ApplicationStatus.WITHDRAWN;
+    }
+
+    private void dispatch(Runnable replay) {
+        if (replayExecutor != null) replayExecutor.execute(replay);
+        else replay.run();
     }
 }
