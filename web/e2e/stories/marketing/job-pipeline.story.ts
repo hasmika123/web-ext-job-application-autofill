@@ -200,7 +200,7 @@ test.describe("MKT job pipeline", () => {
     await conRow(bena.page, title).locator("[data-action=view]").click();
     await bena.page.getByRole("dialog", { name: title }).getByRole("button", { name: "I applied" }).click();
     await narrate(bena.page, "A confirmation says Kiwiply never applies for him; he confirms that he did");
-    await expect(bena.page.locator("[data-applied-confirm]")).toContainText("never applies or submits for you");
+    await expect(bena.page.locator("[data-applied-confirm]")).toContainText("No one applies or submits for you.");
     await bena.page.getByRole("button", { name: "Yes, I applied" }).click();
     await expect(bena.page.getByText("Marked as applied. Your marketer can see it.")).toBeVisible();
     await expect(conRow(bena.page, title)).toContainText("Applied");

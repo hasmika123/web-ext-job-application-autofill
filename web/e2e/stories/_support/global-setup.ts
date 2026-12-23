@@ -1,4 +1,5 @@
 import { chromium, type Browser, type FullConfig, type Page } from "@playwright/test";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { PERSONAS, hostOf, type Persona } from "./personas";
@@ -21,9 +22,12 @@ async function signInWithPassword(page: Page, p: Persona) {
   await page.getByRole("button", { name: /^Sign in/ }).click();
 }
 
+/** Keep story sign-ins on separate local rate-limit buckets; real browsers reach Next through Caddy, but Playwright reaches it directly. */
+const storyClientAddress = () => `10.${randomBytes(1)[0]}.${randomBytes(1)[0]}.${1 + (randomBytes(1)[0] % 250)}`;
+
 /** Signs one persona in through the real sign-in page and saves the browser state. Returns false (and says why) when the sign-in failed. */
 export async function signInPersona(browser: Browser, p: Persona): Promise<boolean> {
-  const ctx = await browser.newContext();
+  const ctx = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": storyClientAddress() } });
   const page = await ctx.newPage();
   try {
     await page.goto(`${hostOf(p)}/login`);

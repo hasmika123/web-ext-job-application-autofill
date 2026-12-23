@@ -11,11 +11,11 @@ test("ADM-01 Org admin reviews the Organization Dashboard", async ({ as }) => {
   const { page, go } = await as("sarah");
   await go("/w/admin");
   await shellReady(page);
-  await narrate(page, "Sarah lands on the Organization Dashboard");
+  await narrate(page, "Sarah lands on the organization home and receives a time-of-day welcome");
   await expect(page).toHaveURL(/\/w\/admin$/);
   await expect(page.locator("[data-dashboard]")).toBeVisible();
   await loaded(page);
-  await expect(page.locator("[data-page-header] h1")).toHaveText("Organization Dashboard");
+  await expect(page.locator('[data-page-header][data-home="true"] [data-welcome]')).toHaveText(/Good (morning|afternoon|evening), Sarah/);
   await expect(page.locator("[data-page-header]")).toContainText(/Here's where .+ stands today\./);
 
   await narrate(page, "The four stat tiles show the numbers of the whole organization");

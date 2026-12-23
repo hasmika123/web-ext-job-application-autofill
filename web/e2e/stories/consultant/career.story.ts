@@ -164,7 +164,7 @@ test("CON-46 Anika reviews her Availability: summary line, calendar and history"
   await expect(page.locator("[data-block] [data-sample]").first()).toBeVisible();
 });
 
-test("CON-47 Anika adds a personal day off to her calendar, then removes it; a past date is refused", async ({ as }) => {
+test("CON-47 Anika adds a personal day off to her calendar, then removes it; an out-of-range past date is refused", async ({ as }) => {
   const { page, go } = await as("anika");
   await openPage(page, go, "availability");
   const reason = `QA day off ${stamp()}`;
@@ -175,9 +175,9 @@ test("CON-47 Anika adds a personal day off to her calendar, then removes it; a p
   const sheet = page.getByRole("dialog", { name: "Add blocked dates" });
   await pick(page, sheet.getByRole("button", { name: "Type" }), "Personal");
 
-  await narrate(page, "A date in the past is refused");
-  await sheet.getByLabel("Start date").fill(isoDay(-3));
-  await sheet.getByLabel("End date").fill(isoDay(-3));
+  await narrate(page, "A date outside the allowed history is refused");
+  await sheet.getByLabel("Start date").fill(isoDay(-400));
+  await sheet.getByLabel("End date").fill(isoDay(-400));
   await sheet.getByRole("button", { name: "Add entry" }).click();
   await expect(sheet.getByRole("alert")).not.toBeEmpty();
 

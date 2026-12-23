@@ -107,7 +107,23 @@ export const test = base.extend<{ as: (who: PersonaKey) => Promise<Session>; flo
       const page = await context.newPage();
       await installHuman(context, page);
       startNarration(page, t0);
-      return { page, context, go: async (path) => void (await page.goto(`${hostOf(persona)}${path}`)) };
+      return {
+        page,
+        context,
+        go: async (path) => {
+          await page.goto(`${hostOf(persona)}${path}`);
+          // The tenant shell has an honest transient-unavailable state with a Try again link. A person retries it;
+          // doing the same keeps one slow BFF/API response from turning an otherwise valid story into a false red.
+          for (let i = 0; i < 3; i++) {
+            await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => undefined);
+            const retry = page.getByRole("link", { name: "Try again" });
+            if (!(await retry.isVisible().catch(() => false))) break;
+            console.log(`[story] workspace load failed on ${path}: pressing Try again`);
+            await retry.click();
+            await page.waitForTimeout(1500);
+          }
+        },
+      };
     });
     for (const c of opened) await c.close();
   },

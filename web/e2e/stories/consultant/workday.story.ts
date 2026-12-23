@@ -118,15 +118,15 @@ test("CON-53 Anika follows her activity timeline: filter by type and period, loa
   expect(download.suggestedFilename()).toBe("activity-timeline.csv");
 });
 
-test("CON-54 Anika reviews Settings > Plan & features: what her plan includes, usage, and which numbers are samples", async ({ as }) => {
+test("CON-54 Anika reviews Settings > Plan & features: the current entitlements and usage", async ({ as }) => {
   const { page, go } = await as("anika");
   await narrate(page, "Anika opens Settings > Plan & features");
   await openPage(page, go, "settings?tab=features");
   await expect(pageTitle(page)).toHaveText("Settings");
   await expect(page.locator("[data-feature-row]").first()).toBeVisible();
 
-  await narrate(page, "Entitlements are stand-ins until the admin catalog is connected, and the page says so");
-  await expect(page.locator("[data-sample]").first()).toBeVisible();
+  await narrate(page, "The page shows the organization's current entitlements; no sample marker is presented");
+  await expect(page.locator("[data-sample]")).toHaveCount(0);
 
   await narrate(page, "She filters to Premium features");
   await page.getByLabel("Filter features").selectOption({ label: "Premium" });

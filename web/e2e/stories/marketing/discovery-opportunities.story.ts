@@ -11,7 +11,8 @@ test.describe("MKT resumes, discovery, matches, opportunities, streams", () => {
     await ready(page, "[data-mkt-resumes]").waitFor();
     await narrate(page, "The chips count his consultants' resumes and the ones pending review");
     const all = page.locator('[data-resumes-chips] [data-status-chip="ALL"]');
-    await expect(all).toHaveText(/\(\d+\)/);
+    // The page root becomes ready in the same render that receives the list, but the chip can briefly paint its initial zero before the response lands.
+    await expect(all).toHaveText(/\(([1-9]\d*)\)/);
     expect(Number(/\((\d+)\)/.exec(await all.innerText())![1])).toBeGreaterThan(0);
     await expect(page.locator('[data-resumes-chips] [data-status-chip="PENDING"]')).toContainText("Pending review");
 
@@ -92,6 +93,12 @@ test.describe("MKT resumes, discovery, matches, opportunities, streams", () => {
     await sheet.getByPlaceholder("Search your consultants").fill("Ben");
     await sheet.locator("[data-candidate]").filter({ hasText: "Ben Okafor" }).click();
     await omar.page.getByRole("button", { name: "Assign", exact: true }).last().click();
+    const duplicate = omar.page.locator("[data-dup-notice]");
+    await expect(duplicate.or(omar.page.getByText(/Assigned Ben Okafor/)).first()).toBeVisible();
+    if (await duplicate.isVisible().catch(() => false)) {
+      await duplicate.getByLabel("Why is it fine to go ahead?").fill("The client asked for this consultant on both openings.");
+      await omar.page.getByRole("button", { name: "Assign anyway", exact: true }).click();
+    }
     await expect(omar.page.getByText(/Assigned Ben Okafor/)).toBeVisible();
 
     const ben = await as("ben");
@@ -108,9 +115,9 @@ test.describe("MKT resumes, discovery, matches, opportunities, streams", () => {
     await ready(page, "[data-job-matches]").waitFor();
     await narrate(page, "The Matches tab lists his consultants' matches");
     const rows = page.locator("[data-match-row]");
-    await expect(rows.first().or(page.getByText(/Run a match to see suggestions|No matches fit these filters/))).toBeVisible();
+    await expect(rows.first().or(page.getByText(/Run a match to see suggestions|No matches fit these filters|No canonical suggestions yet/))).toBeVisible();
     if ((await rows.count()) === 0) {
-      await expect(page.getByText(/Run a match to see suggestions|No matches fit these filters/)).toBeVisible();
+      await expect(page.getByText(/Run a match to see suggestions|No matches fit these filters|No canonical suggestions yet/)).toBeVisible();
       return;
     }
     await narrate(page, "Selecting a row explains why the consultant fits the job");
@@ -166,7 +173,7 @@ test.describe("MKT resumes, discovery, matches, opportunities, streams", () => {
     await expect(dlg).toContainText("The consultant is not contacted until you assign it.");
     await dlg.getByRole("button", { name: "Consultant" }).click();
     await omar.page.getByRole("option", { name: /Ben Okafor/ }).click();
-    await dlg.getByRole("button", { name: "Job" }).click();
+    await dlg.getByRole("button", { name: "Job", exact: true }).click();
     await omar.page.getByRole("option", { name: new RegExp(`Story ${String(body.externalJobId).replace("story-", "")}`) }).click();
     await dlg.getByRole("button", { name: "Add opportunity" }).click();
 
@@ -177,7 +184,12 @@ test.describe("MKT resumes, discovery, matches, opportunities, streams", () => {
     if ((await row.getAttribute("data-action")) === "ASSIGN") {
       await narrate(omar.page, "Assign asks Ben for his interest; it never answers for him");
       await row.getByRole("button", { name: "Assign" }).click();
-      await expect(omar.page.getByText(/Assigned|assigned|asked|Requested|Interest requested/i).first()).toBeVisible();
+      const duplicate = omar.page.locator("[data-dup-notice]");
+      await expect(duplicate.or(omar.page.locator("[data-opp-row]").filter({ hasText: title }).locator("[data-opp-interest=NO_RESPONSE]")).first()).toBeVisible();
+      if (await duplicate.isVisible().catch(() => false)) {
+        await duplicate.getByLabel("Why is it fine to go ahead?").fill("The client asked for this consultant on both openings.");
+        await omar.page.getByRole("button", { name: "Assign anyway", exact: true }).click();
+      }
     }
     await expect(omar.page.locator("[data-opp-row]").filter({ hasText: title }).locator("[data-opp-interest=NO_RESPONSE]")).toBeVisible();
   });

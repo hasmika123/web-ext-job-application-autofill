@@ -5,7 +5,7 @@ import { shellReady } from "./_helpers";
  * Admin menu slugs whose page is built (components/ent/**; Reports via the catch-all). Everything else in the menu renders "This page is on
  * the way". Invitations, Departments and Policies are no longer menu rows: they are tabs of Employees, Teams & Departments and Settings.
  */
-const BUILT = ["", "employees", "teams", "roles", "consultants", "resumes", "marketing-assignments", "jobs", "applications", "interviews", "clients", "placements", "reports", "branding", "settings", "audit"];
+const BUILT = ["", "employees", "teams", "roles", "consultants", "resumes", "marketing-assignments", "jobs", "applications", "interviews", "clients", "placements", "reports", "branding", "settings", "audit", "billing", "licenses", "usage", "domains", "subscription"];
 
 test("ADM-05 Org admin walks the Administration menu: built pages open, unbuilt ones say 'on the way'", async ({ as }) => {
   const { page, go } = await as("sarah");
@@ -35,22 +35,22 @@ test("ADM-05 Org admin walks the Administration menu: built pages open, unbuilt 
     }
   }
   await narrate(page, `Pages still on the way: ${onTheWay.length}`);
-  // Since the Phase 1 menu refresh the only row not built is Plan & Billing (marked "Soon" in the menu).
-  expect(onTheWay.length).toBeLessThanOrEqual(1);
+  expect(onTheWay).toEqual([]);
 });
 
-test("ADM-06 Org admin opens an unbuilt menu page and sees the honest 'on the way' state", async ({ as }) => {
+test("ADM-06 Org admin opens the built Billing & Invoices page from the menu", async ({ as }) => {
   const { page, go } = await as("sarah");
   await go("/w/admin");
   await shellReady(page);
-  const target = page.locator('[data-shell-sidebar] a[data-nav-item="billing"]').first(); // the one "Soon" row of the Administration menu
-  test.skip((await target.count()) === 0, "Plan & Billing is not in this member's menu");
-  await expect(target).toHaveAttribute("data-nav-soon", "true");
-  await narrate(page, "Sarah clicks Plan & Billing (Soon) in the sidebar");
+  const target = page.locator('[data-shell-sidebar] a[data-nav-item="billing"]').first();
+  await expect(target).toBeVisible();
+  await expect(target).not.toHaveAttribute("data-nav-soon", "true");
+  await narrate(page, "Sarah opens Billing & Invoices from the sidebar");
   await target.click();
-  await expect(page.locator("[data-coming-soon]")).toBeVisible();
-  await expect(page.getByText("This page is on the way").first()).toBeVisible();
-  await narrate(page, "No fake data, no 404: the page says it is not ready");
+  await expect(page).toHaveURL(/\/w\/admin\/billing$/);
+  await expect(page.locator("[data-billing-page]")).toBeVisible();
+  await expect(page.locator("[data-coming-soon]")).toHaveCount(0);
+  await narrate(page, "Billing is a real read-only page, not a placeholder");
 });
 
 test("ADM-07 A consultant and a marketing specialist are told Administration is not part of their role", async ({ as }) => {

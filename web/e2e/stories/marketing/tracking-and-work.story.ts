@@ -1,6 +1,6 @@
 import { test, expect, narrate } from "../_support/story";
 import { pickOption } from "../admin/_helpers";
-import { ready, tileValue } from "./_mkt";
+import { orgIdOf, ready, tileValue } from "./_mkt";
 
 /** Submissions, Applications, Interviews, Tasks (Tasks and Follow-ups tabs), Activity and Performance: the marketer's record-keeping pages. E1: every write here RECORDS; none submits for a consultant. */
 
@@ -17,16 +17,77 @@ test.describe("MKT submissions, applications, interviews", () => {
     await page.getByRole("button", { name: /New submission/ }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("nothing is sent to the client");
-    // A consultant and job pair that already has a draft is refused (409) and the dialog stays open, so each run takes the next free pair.
-    const start = Date.now() % 7;
-    let created = false;
-    for (let attempt = 0; attempt < 8 && !created; attempt++) {
-      await pickOption(page, dialog.getByRole("button", { name: "Consultant" }), page.getByRole("option").nth((start + attempt) % 6));
-      await pickOption(page, dialog.getByRole("button", { name: "Job" }), page.getByRole("option").nth((start * 2 + attempt) % 6));
-      await dialog.getByLabel("Note").fill(`Story note ${Date.now()}`);
-      await dialog.getByRole("button", { name: "Create draft" }).click();
-      created = await dialog.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
+    // A consultant and job pair can have no approved resume or an existing draft. Use the Resumes board's
+    // approved-consultant filter to avoid probing every possible pair, then ask the submission option endpoint
+    // for the final answer instead of relying on a fragile index in a long portal menu.
+    const orgId = await orgIdOf(page);
+    type SubmissionPair = {
+      consultant: { id: number; name: string; role: string };
+      job: { id: number; title: string; code: string; client: string };
+    };
+    const pair = await page.evaluate(async (id): Promise<SubmissionPair | null> => {
+      const options = (await (await fetch(`/api/orgs/${id}/mkt/submissions/options`)).json()) as {
+        consultants: { id: number; name: string; role: string }[];
+        jobs: { id: number; title: string; code: string; client: string }[];
+      };
+      const approved = (await (await fetch(`/api/orgs/${id}/mkt/resumes?status=APPROVED&size=100`)).json()) as {
+        items?: { consultantId?: number; approval?: string }[];
+      };
+      const approvedConsultants = new Set((approved.items ?? []).filter((r) => r.approval === "APPROVED" && typeof r.consultantId === "number").map((r) => r.consultantId));
+      const candidates = options.consultants
+        .filter((consultant) => approvedConsultants.has(consultant.id))
+        .flatMap((consultant) => options.jobs.map((job) => ({ consultant, job })));
+      let next = 0;
+      let found: SubmissionPair | null = null;
+      const worker = async () => {
+        while (found === null) {
+          const candidate = candidates[next++];
+          if (!candidate) return;
+          const response = await fetch(`/api/orgs/${id}/mkt/submissions/options/resumes?consultantId=${candidate.consultant.id}&requirementId=${candidate.job.id}`);
+          const resumeOptions = (await response.json()) as { resumes?: { id: number }[] };
+          if (response.ok && (resumeOptions.resumes?.length ?? 0) > 0) {
+            found = candidate;
+            return;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(12, candidates.length) }, () => worker()));
+      return found;
+    }, orgId);
+    if (!pair) {
+      test.info().annotations.push({ type: "fixture", description: "The current local seed has no consultant/job pair with an approved current resume, so the product correctly disables Create draft." });
+      test.skip(true, "No approved consultant/job resume pair exists in the current local seed.");
+      return;
     }
+    const consultantTrigger = dialog.getByRole("button", { name: "Consultant" });
+    const jobTrigger = dialog.getByRole("button", { name: "Job", exact: true });
+    const choose = async (trigger: ReturnType<typeof page.locator>, label: string) => {
+      await trigger.click();
+      const option = page.getByRole("option", { name: label, exact: true });
+      await option.scrollIntoViewIfNeeded();
+      await expect(option).toBeVisible();
+      await option.click();
+    };
+    await choose(consultantTrigger, `${pair.consultant.name}${pair.consultant.role ? ` - ${pair.consultant.role}` : ""}`);
+    await choose(jobTrigger, `${pair.job.title} - ${pair.job.client} (${pair.job.code})`);
+    let created = false;
+    const resume = dialog.getByRole("button", { name: "Resume", exact: true });
+    await expect(resume).toBeVisible({ timeout: 15_000 });
+    await resume.click();
+    const resumeOption = page.getByRole("option").first();
+    await resumeOption.click();
+    await dialog.getByLabel("Note").fill(`Story note ${Date.now()}`);
+    await dialog.getByRole("button", { name: "Create draft" }).click();
+    const duplicate = dialog.locator("[data-dup-notice]");
+    await expect(async () => {
+      if (!(await dialog.isVisible().catch(() => false)) || (await duplicate.isVisible().catch(() => false))) return;
+      throw new Error("waiting for draft creation or duplicate confirmation");
+    }).toPass({ timeout: 10_000 });
+    if (await duplicate.isVisible().catch(() => false)) {
+      await duplicate.getByLabel("Why is it fine to go ahead?").fill("The client asked for this consultant on both openings.");
+      await dialog.getByRole("button", { name: "Create draft anyway" }).click();
+    }
+    created = await dialog.waitFor({ state: "detached", timeout: 5000 }).then(() => true, () => false);
     expect(created, "a consultant and job pair without a draft").toBe(true);
 
     await narrate(page, "The draft is recorded; the row's actions are Send for approval or Withdraw, never Submit");
@@ -50,8 +111,11 @@ test.describe("MKT submissions, applications, interviews", () => {
     await narrate(page, "Choosing the Interviewing stage tab filters the table");
     await page.locator('[data-stage-tab="interviewing"]').click();
     await expect(page.locator('[data-stage-tab="interviewing"]')).toHaveAttribute("aria-selected", "true");
+    await expect.poll(async () => {
+      const stages = await rows.locator("[data-stage]").evaluateAll((els) => els.map((e) => e.getAttribute("data-stage")));
+      return stages.length === 0 || stages.every((s) => s === "interviewing");
+    }, { timeout: 15_000 }).toBe(true);
     await expect(rows.first().or(page.getByText("No applications match these filters."))).toBeVisible();
-    for (const s of await rows.locator("[data-stage]").evaluateAll((els) => els.map((e) => e.getAttribute("data-stage")))) expect(s).toBe("interviewing");
 
     await narrate(page, "Searching for nothing shows the honest empty state");
     await page.getByLabel("Search applications").fill("zzz-no-such-application");

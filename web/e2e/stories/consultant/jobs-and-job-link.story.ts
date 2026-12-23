@@ -7,6 +7,7 @@ import { menuAction, openPage, pageTitle, pick, stamp, stubJobSite } from "./_he
  * https://jobs.example.com/<org-slug>/<requirementId>, a source name (LinkedIn / Dice / Company site / Indeed), a one-line note, all flagged Sample.
  * "Open job link" is stubbed locally (stubJobSite) so no story reaches the public internet.
  */
+const JOB_SOURCE_URL = /^https:\/\/jobs\.example\.com\/[^/]+\/\d+\?t=.+&c=.+$/;
 
 test("CON-20 Anika searches Opportunities > Browse, filters, sorts and opens a job's details", async ({ as }) => {
   const { page, go } = await as("anika");
@@ -72,12 +73,12 @@ test("CON-21 Anika opens the marketer's job link from Opportunities > Browse (ne
   const link = card.locator("a[data-job-link]");
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", /noopener/);
-  await expect(link).toHaveAttribute("href", /^https:\/\/jobs\.example\.com\/demo-acme\/\d+$/);
+  await expect(link).toHaveAttribute("href", JOB_SOURCE_URL);
 
   const [popup] = await Promise.all([context.waitForEvent("page"), link.click()]);
   await popup.waitForLoadState();
   await narrate(popup, "The source posting opens in its own tab: the consultant applies here with the Kiwiply extension");
-  await expect(popup).toHaveURL(/jobs\.example\.com\/demo-acme\/\d+/);
+  await expect(popup).toHaveURL(JOB_SOURCE_URL);
   await expect(popup.getByRole("heading", { name: "Source job posting" })).toBeVisible();
   await popup.close();
 
@@ -211,7 +212,7 @@ test("CON-25 Anika works her assigned opportunities: status chips, detail drawer
   await expect(link).toHaveAttribute("target", "_blank");
   const [popup] = await Promise.all([context.waitForEvent("page"), link.click()]);
   await popup.waitForLoadState();
-  await expect(popup).toHaveURL(/jobs\.example\.com\/demo-acme\/\d+/);
+  await expect(popup).toHaveURL(JOB_SOURCE_URL);
   await popup.close();
   await expect(sheet.locator("[data-detail]")).toBeVisible();
 });
@@ -261,7 +262,7 @@ test("CON-27 Phase 1 job-link flow: assigned job -> quick info -> Open job link 
   await narrate(page, "2. Open job link: the posting opens in a new tab on the source site");
   const [popup] = await Promise.all([context.waitForEvent("page"), sheet.locator("a[data-job-link]").click()]);
   await popup.waitForLoadState();
-  await expect(popup).toHaveURL(/jobs\.example\.com\/demo-acme\/\d+/);
+  await expect(popup).toHaveURL(JOB_SOURCE_URL);
   await narrate(popup, "3. Here the consultant applies with their OWN Kiwiply extension; Kiwiply never submits for them");
   // The extension step cannot run in the story kit (no extension loaded, no real ATS page): see BLOCKED note in consultant.md.
   await popup.close();

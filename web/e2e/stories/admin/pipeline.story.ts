@@ -136,6 +136,7 @@ test("ADM-55 Org admin records an application move, undoes it, edits the next ac
 
   await narrate(page, "Add a note; the Activity tab records it");
   await appDrawer(page).getByRole("tab", { name: /^Notes/ }).click();
+  await expect(appDrawer(page).locator("[data-notes]")).toBeVisible();
   const before = await appDrawer(page).locator("[data-note-id]").count();
   await appDrawer(page).getByRole("textbox", { name: "Add a note" }).fill("Client prefers a Friday call");
   await appDrawer(page).getByRole("button", { name: "Add note" }).click();
@@ -203,7 +204,11 @@ test("ADM-57 Org admin filters interviews, records a status with Undo, and resch
   await dock(page).locator('[data-action="reschedule"]').click();
   const dialog = page.locator("[role=dialog]:has([data-reschedule-dialog])");
   await expect(dialog.locator("[data-reschedule-dialog]")).toBeVisible();
-  await dialog.locator('input[type="time"]').fill("16:30");
+  const time = dialog.locator('input[type="time"]');
+  const currentTime = await time.inputValue();
+  const [hour, minute] = currentTime.split(":").map(Number);
+  const next = (hour * 60 + minute + 30) % (24 * 60);
+  await time.fill(`${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`);
   await dialog.locator("[data-reschedule-submit]").click();
   await expect(page.getByText(/is recorded for a new time|Rescheduled/).first()).toBeVisible();
   await dock(page).getByRole("tab", { name: "Timeline" }).click();

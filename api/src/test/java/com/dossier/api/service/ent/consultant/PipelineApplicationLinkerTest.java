@@ -32,6 +32,7 @@ import com.dossier.api.service.settings.EnterpriseSettingKeys;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.event.TransactionPhase;
@@ -253,6 +254,23 @@ class PipelineApplicationLinkerTest {
         assertThat(w.opps.get(1L).o.getState()).isEqualTo("APPLIED");
         assertThat(w.linkStore).hasSize(1);
         verify(w.projection, never()).upsert(anyLong(), anyLong(), anyLong(), anyLong(), any(), anyLong(), any());
+    }
+
+    @Test
+    void sharingReplayIsQueuedUntilTheCommittingCallbackHasReturned() throws Exception {
+        w.consent = ShareScope.SUMMARY;
+        w.opp(1, "ASSIGNED");
+        when(applications.findByUserId(ConWorld.USER)).thenReturn(List.of(replayApplication(ApplicationStatus.APPLIED)));
+        ManualExecutor executor = new ManualExecutor();
+        PipelineApplicationLinker queued = new PipelineApplicationLinker(applications, members, work);
+        setReplayExecutor(queued, executor);
+
+        queued.onShareScopeChanged(new DataShareScopeChanged(ConWorld.ORG, ConWorld.MEMBER, ConWorld.USER, ShareScope.NONE, ShareScope.SUMMARY));
+
+        assertThat(executor.task).isNotNull();
+        assertThat(w.opps.get(1L).o.getState()).isEqualTo("ASSIGNED");
+        executor.run();
+        assertThat(w.opps.get(1L).o.getState()).isEqualTo("APPLIED");
     }
 
     @Test
@@ -523,5 +541,24 @@ class PipelineApplicationLinkerTest {
         assertThat(new ApplicationEventRecorded(1L, 2L, "INTERVIEW", null, null, "WEB").relevant()).isFalse();
         assertThat(new ApplicationEventRecorded(1L, 2L, "STATUS", null, null, "WEB").relevant()).isFalse();
         assertThat(new ApplicationEventRecorded(null, 2L, "STATUS", null, ApplicationStatus.APPLIED, "WEB").relevant()).isFalse();
+    }
+
+    private static void setReplayExecutor(PipelineApplicationLinker linker, Executor executor) throws Exception {
+        var field = PipelineApplicationLinker.class.getDeclaredField("replayExecutor");
+        field.setAccessible(true);
+        field.set(linker, executor);
+    }
+
+    private static final class ManualExecutor implements Executor {
+        private Runnable task;
+
+        @Override
+        public void execute(Runnable command) {
+            task = command;
+        }
+
+        private void run() {
+            task.run();
+        }
     }
 }

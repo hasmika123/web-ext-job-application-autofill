@@ -90,19 +90,23 @@ test("PLT-13 Asking for a workspace you do not hold shows the denied state insid
   await expect(page).toHaveURL(/\/w\/admin$/);
 });
 
-test("PLT-14 Menu entries that are not built open an honest 'on the way' page, never a 404", async ({ as }) => {
+test("PLT-14 The admin's billing surfaces open real pages, never a 404 or placeholder", async ({ as }) => {
   const { page, go } = await as("sarah");
   await go("/w/admin");
-  await narrate(page, "Sarah's menu has one page still being built: Plan & Billing, marked Soon");
-  // Subscription, Licenses and Usage left the menu in the Phase 1 refresh, and Reports is a real page now
-  for (const key of ["billing"]) {
+  await narrate(page, "Sarah's menu includes Billing, Consultant Licenses and Feature Usage");
+  for (const [key, marker] of [
+    ["billing", "[data-billing-page]"],
+    ["licenses", "[data-licenses-page]"],
+    ["usage", "[data-usage-page]"],
+  ] as const) {
     const item = page.locator(`[data-shell-sidebar] [data-nav-item=${key}]`);
-    await expect(item).toHaveAttribute("data-nav-soon", "true");
+    await expect(item).not.toHaveAttribute("data-nav-soon", "true");
     await item.scrollIntoViewIfNeeded();
     await item.click();
     await page.waitForURL(`**/w/admin/${key}`);
-    await expectOnTheWay(page);
-    await narrate(page, `${key}: "This page is on the way"`, 500);
+    await expect(page.locator(marker)).toBeVisible();
+    await expect(page.locator("[data-coming-soon]")).toHaveCount(0);
+    await narrate(page, `${key}: real page`, 500);
   }
   // Audit Log was on this list until the audit page was built (P0 audit fixes): it is a real page now, never "on the way"
   await page.locator("[data-shell-sidebar] [data-nav-item=audit]").click();

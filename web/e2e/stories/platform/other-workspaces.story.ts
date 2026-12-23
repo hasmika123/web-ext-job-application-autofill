@@ -19,7 +19,11 @@ test("PLT-30 Hana (HR) lands on People; the home is not built yet, Employees is"
   await page.locator("[data-shell-sidebar] [data-nav-item=employees]").click();
   await page.waitForURL("**/w/hr/employees");
   await expect(page.locator("[data-employees-page]")).toBeVisible();
+  // The roster is paginated; search the live list instead of assuming the seeded people are on page 1.
+  const search = page.getByRole("searchbox", { name: "Search employees" });
+  await search.fill("Anika Rao");
   await expect(page.locator("tr[data-row-id]", { hasText: "Anika Rao" })).toBeVisible();
+  await search.fill("Felix Ng");
   await expect(page.locator("tr[data-row-id]", { hasText: "Felix Ng" })).toBeVisible();
 });
 
@@ -108,7 +112,7 @@ test("PLT-36 Amara (Account Manager) lands on the Accounts home; Clients is real
   await expect(page.locator("[data-add-client]")).toBeVisible(); // clients.manage
 });
 
-test("PLT-37 Amara's Placements, Interviews, Contacts and Requirements boards open; Submissions and Offers are on the way", async ({ as }) => {
+test("PLT-37 Amara's Placements, Interviews, Contacts, Requirements, Submissions and Offers boards open", async ({ as }) => {
   const { page, go } = await as("amara");
   await go("/w/accounts");
   for (const [key, marker] of [
@@ -122,11 +126,12 @@ test("PLT-37 Amara's Placements, Interviews, Contacts and Requirements boards op
     await narrate(page, `${key}: a real board`, 600);
     await expect(page.locator(marker)).toBeVisible();
   }
-  for (const key of ["submissions", "offers"]) {
+  for (const [key, marker] of [["submissions", "[data-submissions-records-page]"], ["offers", "[data-offers-page]"] ] as const) {
     await page.locator(`[data-shell-sidebar] [data-nav-item=${key}]`).click();
     await page.waitForURL(`**/w/accounts/${key}`);
-    await narrate(page, `${key}: on the way`, 600);
-    await expectOnTheWay(page);
+    await narrate(page, `${key}: a real board`, 600);
+    await expect(page.locator(marker)).toBeVisible();
+    await expect(page.locator("[data-coming-soon]")).toHaveCount(0);
   }
 });
 

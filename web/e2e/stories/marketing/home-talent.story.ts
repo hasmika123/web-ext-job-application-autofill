@@ -20,7 +20,7 @@ test.describe("MKT home and talent", () => {
     await go("/w/marketing");
     await narrate(page, "Omar lands on his Marketing Home");
     await expect(page.locator('[data-page-header][data-home="true"] [data-welcome]')).toBeVisible();
-    await ready(page, "[data-marketing-home]").waitFor();
+    await expect(page.locator("[data-marketing-home][data-status=ready]")).toBeVisible({ timeout: 30_000 });
 
     await narrate(page, "Four numbers, all counted from his own assigned consultants");
     for (const id of HOME_TILES) await expect(page.locator(`[data-stat-tile="${id}"]`)).toBeVisible();
@@ -67,31 +67,26 @@ test.describe("MKT home and talent", () => {
     }
   });
 
-  test("MKT-03 Sarah (marketing manager) opens the same workspace with her own book", async ({ as }) => {
-    // BLOCKED: Sarah's second role (Marketing Manager) opens /w/marketing-mgmt, a placeholder ("This page is on the way"); /w/marketing is the specialist's
-    // workspace and is not part of her roles. The steps below are what the story means to prove once the manager workspace shows her own book.
-    test.fixme(true, "Marketing manager workspace (/w/marketing-mgmt) is not built: Sarah is refused /w/marketing and her own workspace is a placeholder");
+  test("MKT-03 Sarah opens the Marketing Manager workspace and its team page", async ({ as }) => {
     const { page, go } = await as("sarah");
-    await go("/w/marketing");
-    await narrate(page, "Sarah switches to the Marketing workspace");
-    await ready(page, "[data-marketing-home]").waitFor();
-    await expect(page.locator('[data-page-header][data-home="true"] [data-welcome]')).toBeVisible();
-    const assigned = await tileValue(page, "assigned");
-    expect(assigned).toBeGreaterThan(0);
-    await narrate(page, "Her talent list opens too, and Anika Rao (her primary consultant) can be found");
-    await go("/w/marketing/talent");
-    await ready(page, "[data-marketing-talent]").waitFor();
-    await page.getByPlaceholder("Search by name, skill, or location...").fill("Anika");
-    await expect(page.locator("[data-talent-row]").filter({ hasText: "Anika Rao" })).toHaveCount(1);
+    await go("/w/marketing-mgmt");
+    await narrate(page, "Sarah opens the real Marketing Manager home");
+    await expect(page.locator("[data-mgmt-home][data-status=ready]")).toBeVisible();
+    await expect(page.locator("[data-mgmt-tiles]")).toBeVisible();
+    await narrate(page, "Her manager menu opens the team page too");
+    await go("/w/marketing-mgmt/team");
+    await expect(page.locator("[data-mgmt-team][data-status=ready]")).toBeVisible();
   });
 
-  test("MKT-03b Today the marketing manager is told /w/marketing is not part of her role, and her own workspace says it is on the way", async ({ as }) => {
+  test("MKT-03b Sarah is refused the specialist workspace and opens the real Marketing Manager home", async ({ as }) => {
     const { page, go } = await as("sarah");
     await go("/w/marketing");
     await narrate(page, "Sarah (Org Admin and Marketing Manager) types /w/marketing");
     await expect(page.locator("[data-not-your-role]").first()).toBeVisible({ timeout: 30_000 });
     await go("/w/marketing-mgmt");
-    await expect(page.locator("[data-coming-soon]")).toBeVisible();
+    await expect(page.locator("[data-mgmt-home][data-status=ready]")).toBeVisible();
+    await expect(page.locator("[data-coming-soon]")).toHaveCount(0);
+    await expect(page.locator("[data-mgmt-tiles]")).toBeVisible();
   });
 
   test("MKT-04 Omar finds a consultant, filters by status and opens the profile drawer", async ({ as }) => {
@@ -121,7 +116,7 @@ test.describe("MKT home and talent", () => {
     await expect(drawer).toBeVisible();
     await expect(drawer).toContainText("Ben Okafor");
     await expect(drawer).toContainText(/Summary only\.|Shown to you because this consultant is assigned to you\./);
-    for (const h of ["Skills", "Resumes", "Active applications", "Upcoming interviews", "Assigned jobs"]) await expect(drawer.getByText(h, { exact: true }).first()).toBeVisible();
+    for (const h of ["Skills", "Resumes", "Applications", "Upcoming interviews", "Assigned jobs"]) await expect(drawer.getByText(h, { exact: true }).first()).toBeVisible();
   });
 
   test("MKT-05 A consultant is refused the Marketing workspace, and its API answers 404", async ({ as }) => {

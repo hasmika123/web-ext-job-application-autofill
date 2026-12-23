@@ -26,7 +26,7 @@ test("CON-01 Anika opens her consultant Home and sees her own pipeline at a glan
   await narrate(page, "Anika signs in and lands on her consultant Home");
   await openPage(page, go, "");
   await expect(page).toHaveURL(/\/w\/consultant$/);
-  await expect(pageTitle(page)).toHaveText("Home");
+  await expect(page.locator('[data-page-header][data-home="true"] [data-welcome]')).toHaveText(/Good (morning|afternoon|evening), Anika/);
 
   await narrate(page, "Four key numbers name what needs her: opportunities awaiting a response, applications, interviews and approvals");
   for (const key of ["assignedOpportunities", "activeApplications", "upcomingInterviews", "submissionsPending"]) {

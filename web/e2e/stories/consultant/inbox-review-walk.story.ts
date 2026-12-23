@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { test, expect, narrate } from "../_support/story";
 import { bff, openPage, orgIdOf } from "./_helpers";
@@ -9,8 +10,9 @@ import { bff, openPage, orgIdOf } from "./_helpers";
  * "Needs your review", Accept applies it, the application timeline offers Undo, the interviews read from the mail show up, and the same page at phone width.
  * It collects every console error and every failed request on the way and prints them; screenshots go to SHOTS.
  */
-const SHOTS = process.env.WALK_SHOTS ?? "C:/work_bench_claude/qa-videos/inbox-review-walk";
-const ADDRESS = "kiwiply.demo.anika@gmail.com";
+const SHOTS = process.env.WALK_SHOTS ?? resolve(process.cwd(), "test-results-stories", "inbox-review-walk");
+const FIXTURE = JSON.parse(readFileSync(resolve(__dirname, "../../../../api/src/main/resources/demo/inbox-demo.json"), "utf8")) as { address: string };
+const ADDRESS = FIXTURE.address;
 const GOOD_CODE = "abcdefghijklmnop";
 const READY = "[data-consultant-inbox][data-status=ready]";
 
@@ -49,10 +51,11 @@ test("INBOX-WALK the held rejection, Accept, Undo and the interviews read from t
   expect((await bff(page, "DELETE", `/api/orgs/${orgId}/me-workspace/inbox`)).status).toBe(200);
   // Start the story from "applied": the sample mail then has something to move (an earlier run left these at their later stages).
   // A direct SQL reset bypasses Hibernate's second-level cache; reset BEFORE the API starts (WALK_RESET=0 skips it here).
-  const reset = process.env.WALK_RESET === "0" ? true : qaSql(
+  const resetRequested = process.env.WALK_RESET !== "0";
+  const reset = resetRequested && qaSql(
     "UPDATE application a JOIN jhi_user u ON u.id = a.user_id SET a.status = 'APPLIED' WHERE u.email = 'anika.rao@acme.example.com' AND u.org_id IS NOT NULL AND a.company IN ('Orbit Freight','Cedar Analytics');",
   );
-  console.log(`WALK reset of the demo board: ${reset ? "done" : "skipped (no docker access)"}`);
+  console.log(`WALK reset of the demo board: ${reset ? "done" : resetRequested ? "skipped (no docker access)" : "not requested (WALK_RESET=0)"}`);
 
   await openPage(page, go, "inbox");
   await narrate(page, "Anika connects the sample mailbox");

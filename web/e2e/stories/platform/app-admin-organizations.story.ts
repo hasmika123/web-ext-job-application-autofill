@@ -7,12 +7,11 @@ import { expectNoSideScroll } from "./_platform";
 /**
  * APP: the Kiwiply platform admin's Organizations page (X1.11), the start of enterprise onboarding. The app admin signs in on the
  * PLATFORM host (localhost, not a tenant), lists organizations, opens one, provisions its address, turns enterprise on with a reason,
- * suspends and resumes a hostname, and creates a new organization whose owner is given a one-time temporary password.
+ * suspends and resumes a hostname, and creates a new organization whose owner receives a one-time activation link.
  *
  * The app admin account is the seeded `admin` user of the dev stack (override with STORY_ADMIN_LOGIN / STORY_ADMIN_PASSWORD).
- * Every organization these stories create has a unique label; nothing depends on counts of records they did not create. The owner's
- * temporary password is read from the shown-once dialog at run time and is never written to the log, a file or the report; the new
- * password the owner chooses is generated per run.
+ * Every organization these stories create has a unique label; nothing depends on counts of records they did not create. Owner
+ * credentials stay in the email-led activation flow: the platform admin never sees a password or activation token.
  */
 const PLATFORM = `http://localhost:${PORT}`;
 const ADMIN_LOGIN = process.env.STORY_ADMIN_LOGIN ?? "admin";
@@ -55,11 +54,9 @@ interface Made {
   label: string;
   name: string;
   ownerEmail: string;
-  /** Read from the shown-once dialog; null when the account already existed. */
-  tempPassword: string | null;
 }
 
-/** Create an organization through the dialog, copy the shown-once password, close the dialog (which opens the organization). */
+/** Create an organization through the dialog, verify its email-led activation confirmation, then open the organization. */
 async function createOrganization(page: Page, over: Partial<{ label: string; name: string; ownerEmail: string; type: string }> = {}): Promise<Made> {
   const label = over.label ?? `app${unique()}`;
   const name = over.name ?? `Story Staffing ${label}`;
@@ -75,16 +72,15 @@ async function createOrganization(page: Page, over: Partial<{ label: string; nam
   await dialog.getByRole("button", { name: "Create organization" }).click();
   const shown = page.getByRole("dialog", { name: "Organization created" });
   await expect(shown).toBeVisible();
-  const field = shown.getByTestId("temp-password");
-  await expect(field).toBeVisible();
-  const tempPassword = await field.inputValue();
-  await shown.getByRole("button", { name: "Copy" }).click();
-  await expect(shown.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
-  await shown.getByRole("button", { name: "I have copied it" }).click();
+  await expect(shown).toContainText("The owner activation email was queued.");
+  await expect(shown).toContainText(`A one-time link was sent to ${ownerEmail}`);
+  await expect(shown).toContainText("No password or activation token is shown here.");
+  await expect(shown.getByTestId("temp-password")).toHaveCount(0);
+  await shown.getByRole("button", { name: "Continue" }).click();
   await page.waitForURL(/\/admin\/organizations\/\d+$/);
   const id = Number(new URL(page.url()).pathname.split("/").pop());
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
-  return { id, label, name, ownerEmail, tempPassword };
+  return { id, label, name, ownerEmail };
 }
 
 async function withReason(page: Page, confirm: string, reason: string) {
@@ -195,86 +191,40 @@ test("APP-03 The enterprise switch always asks for a reason, and the address fol
   await expect(history).toContainText("Module switched on");
 });
 
-test("APP-04 Create organization: the owner gets a one-time temporary password and must choose their own", async ({ page, browser }) => {
+test("APP-04 Create organization: the owner receives a one-time activation link and no credential is exposed", async ({ page, browser }) => {
   await signInAsAppAdmin(page);
   await narrate(page, "Create organization: name, address, type, and the owner's name and e-mail");
   const org = await createOrganization(page);
-  expect(org.tempPassword).toBeTruthy();
-  await narrate(page, "The temporary password was shown once; the page never shows it again");
+  await narrate(page, "The owner activation email is queued; the platform admin never sees a password or token");
   await expect(page.locator("[data-testid=temp-password]")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText(org.tempPassword ?? "")).toHaveCount(0);
   await expect(page.getByText("Members", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/owner chooses their organization password from a one-time email link/)).toBeVisible();
   await narrate(page, "Enterprise on, so the new address serves the organization");
   await switchEnterprise(page, org.name, true, "Owner onboarding, order form signed");
   await switchModule(page, org.name, "Roles and permissions", true, "Owner onboarding, workspace roles");
 
-  const owner = await freshContext(browser);
   const host = tenantHost(org.label);
+  const owner = await freshContext(browser);
   await owner.page.goto(`${host}/login`);
-  await narrate(owner.page, "The owner signs in on the organization address with the e-mail and the temporary password");
-  await owner.page.getByLabel("Email", { exact: true }).fill(org.ownerEmail);
-  await owner.page.getByLabel("Password", { exact: true }).fill(org.tempPassword ?? "");
-  await owner.page.getByRole("button", { name: /^Sign in/ }).click();
-  await owner.page.waitForURL(/\/change-password$/, { timeout: 30_000 });
-  await expect(owner.page.getByRole("heading", { name: "Choose your password", level: 1 })).toBeVisible();
-
-  await narrate(owner.page, "Nothing else works yet: every page comes back here and every API call is refused");
-  await owner.page.goto(`${host}/w/admin`);
-  await expect(owner.page).toHaveURL(/\/change-password$/);
-  const refused = await owner.page.evaluate(async () => {
-    const r = await fetch("/api/me/tenant");
-    return { status: r.status, body: await r.text() };
-  });
-  expect(refused.status).toBe(403);
-  expect(refused.body).toContain("PASSWORD_CHANGE_REQUIRED");
-
-  await narrate(owner.page, "A password that matches the temporary one is not accepted");
-  const fresh = `Own-${randomBytes(6).toString("hex")}!`;
-  await owner.page.getByLabel("Temporary password").fill(org.tempPassword ?? "");
-  await owner.page.getByLabel("New password", { exact: true }).fill(org.tempPassword ?? "");
-  await owner.page.getByLabel("Repeat the new password").fill(org.tempPassword ?? "");
-  await owner.page.getByRole("button", { name: /Save and continue/ }).click();
-  await expect(owner.page.locator("[data-tenant-change-password] [role=alert]")).toContainText("different from the temporary one");
-
-  await narrate(owner.page, "The owner chooses their own password and lands on the Organization Dashboard");
-  await owner.page.getByLabel("New password", { exact: true }).fill(fresh);
-  await owner.page.getByLabel("Repeat the new password").fill(fresh);
-  await owner.page.getByRole("button", { name: /Save and continue/ }).click();
-  await owner.page.waitForURL((u) => u.pathname.startsWith("/w/admin"), { timeout: 30_000 });
-  await expect(owner.page.locator("[data-page-header] h1")).toHaveText("Organization Dashboard");
+  await narrate(owner.page, "The organization address is live; the owner completes sign-in from the one-time email link");
+  await expect(owner.page.getByLabel("Email", { exact: true })).toBeVisible();
+  await expect(owner.page.getByLabel("Password", { exact: true })).toBeVisible();
   await owner.context.close();
-
-  await narrate(page, "The temporary password no longer works; the new one does");
-  const again = await freshContext(browser);
-  await again.page.goto(`${host}/login`);
-  await again.page.getByLabel("Email", { exact: true }).fill(org.ownerEmail);
-  await again.page.getByLabel("Password", { exact: true }).fill(org.tempPassword ?? "");
-  await again.page.getByRole("button", { name: /^Sign in/ }).click();
-  await expect(again.page.getByText("Incorrect email or password.")).toBeVisible();
-  await again.page.getByLabel("Password", { exact: true }).fill(fresh);
-  await again.page.getByRole("button", { name: /^Sign in/ }).click();
-  await again.page.waitForURL((u) => u.pathname.startsWith("/w/admin"), { timeout: 30_000 });
-  await again.context.close();
-
-  await narrate(page, "Once the owner has their own password, the admin cannot reset it");
-  await page.reload();
-  await page.getByRole("button", { name: /Reset owner password/ }).click();
-  await withReason(page, "Reset password", "Owner asked for a new password");
-  await expect(page.getByText(/already set their own password/)).toBeVisible();
+  test.info().annotations.push({ type: "note", description: "Email delivery and consuming the activation link are outside this local sandbox story run." });
 });
 
-test("APP-04b A reset gives the owner who never signed in a new one-time password", async ({ page }) => {
+test("APP-04b Resending owner activation sends a fresh one-time link without exposing a password", async ({ page }) => {
   await signInAsAppAdmin(page);
-  const org = await createOrganization(page);
-  await narrate(page, "Reset owner password: a reason, then a new password shown once");
-  await page.getByRole("button", { name: /Reset owner password/ }).click();
-  await withReason(page, "Reset password", "The owner never received the first one");
-  const shown = page.getByRole("dialog", { name: "New temporary password" });
-  const second = await shown.getByTestId("temp-password").inputValue();
-  expect(second).not.toBe(org.tempPassword);
-  await shown.getByRole("button", { name: "I have copied it" }).click();
-  await expect(page.locator("[data-testid=temp-password]")).toHaveCount(0);
+  await createOrganization(page);
+  await narrate(page, "The owner never received the first email, so the admin sends a fresh activation link");
+  await page.getByRole("button", { name: "Send activation link", exact: true }).click();
+  await withReason(page, "Send activation link", "The owner never received the first email");
+  const shown = page.getByRole("dialog", { name: "Owner activation link sent" });
+  await expect(shown).toContainText(/A one-time link was sent to/);
+  await expect(shown).toContainText("No password or activation token is shown here.");
+  await expect(shown.getByTestId("temp-password")).toHaveCount(0);
+  await shown.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "History" }).click();
   await expect(page.getByRole("dialog", { name: "Admin history" })).toContainText("Owner password reset");
 });

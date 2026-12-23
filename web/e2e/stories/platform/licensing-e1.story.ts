@@ -1,16 +1,20 @@
 import { test, expect, narrate } from "../_support/story";
-import { expectOnTheWay } from "./_platform";
 
 /** PLT: licensing and entitlement surfaces as they are built today, and the E1 rule (Kiwiply prepares, the consultant submits; nothing auto-submits). */
 
-test("PLT-25 The Org Admin's Plan & Billing page is not built yet and says so honestly", async ({ as }) => {
+test("PLT-25 The Org Admin's billing, licensing and usage pages are real read-only surfaces", async ({ as }) => {
   const { page, go } = await as("sarah");
-  // Subscription Overview, Consultant Licenses and Feature Usage left the menu in the Phase 1 refresh; Plan & Billing is its one "Soon" row
-  await go("/w/admin/billing");
-  await narrate(page, "Plan & Billing: a calm placeholder, not an error", 600);
-  await expectOnTheWay(page);
-  await expect(page.locator("[data-page-header]")).toContainText("Plan & Billing");
-  await expect(page.locator("[data-shell-sidebar]")).toBeVisible();
+  for (const [path, marker, title] of [
+    ["billing", "[data-billing-page]", "Billing & Invoices"],
+    ["licenses", "[data-licenses-page]", "Consultant Licenses"],
+    ["usage", "[data-usage-page]", "Feature Usage"],
+  ] as const) {
+    await go(`/w/admin/${path}`);
+    await narrate(page, `${title}: real organization data, not a placeholder`, 600);
+    await expect(page.locator(marker)).toBeVisible();
+    await expect(page.locator("[data-coming-soon]")).toHaveCount(0);
+    await expect(page.locator("[data-page-header]")).toContainText(title);
+  }
 });
 
 test("PLT-26 A consultant sees which features their organization has enabled for them", async ({ as }) => {
