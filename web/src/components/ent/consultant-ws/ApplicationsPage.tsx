@@ -106,7 +106,7 @@ function Applications({ view, query, onQuery, a, busy }: { view: ApplicationsVie
             <thead>
               <tr className="text-left text-[12px] font-semibold text-muted">
                 {["Company", "Role", "Applied date", "Submission source", "Current stage", "Next step", ""].map((c, i) => (
-                  <th key={`${c}-${i}`} scope="col" className={cn("whitespace-nowrap bg-paper-2/60 px-2.5 py-2 font-semibold first:rounded-l-lg last:rounded-r-lg", c === "Submission source" && "hidden 2xl:table-cell")}>
+                  <th key={`${c}-${i}`} scope="col" className={cn("relative whitespace-nowrap bg-paper-2/60 px-2.5 py-2 font-semibold first:rounded-l-lg last:rounded-r-lg", c === "Submission source" && "hidden 2xl:table-cell")}>
                     {c || <span className="sr-only">Actions</span>}
                   </th>
                 ))}
